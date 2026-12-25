@@ -50,6 +50,8 @@ Code points are `u32`. A property name is given in lowercase without spaces, hyp
 
 The property `bidimirrored` holds the code points that have a mirrored glyph in `BidiMirroring.txt`, as PCRE2 defines it, and not every code point with the Unicode property.
 
+[docs/architecture.md](https://github.com/riya-amemiya/runicode/blob/main/docs/architecture.md) explains the tables, the lookups, and the generator.
+
 ## Updating the tables
 
 `src/tables.rs` is generated from the data files of the Unicode Character Database and of UTS #46.
