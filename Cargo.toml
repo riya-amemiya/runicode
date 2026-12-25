@@ -15,7 +15,23 @@ edition = "2024"
 description = "Unicode character data and code point sets: general categories, scripts, binary properties, grapheme breaks, case folding, Normalization Form C, and the IDNA mapping table"
 license = "MIT AND Unicode-3.0"
 repository = "https://github.com/riya-amemiya/runicode"
-exclude = ["/.github", "/tests"]
+exclude = [
+    "/.clusterfuzzlite",
+    "/.github",
+    "/.mergify.yml",
+    "/AGENTS.md",
+    "/CLAUDE.md",
+    "/CODE_OF_CONDUCT.md",
+    "/CONTRIBUTING.md",
+    "/SECURITY.md",
+    "/docs/claude",
+    "/rustfmt.toml",
+    "/tests",
+]
+
+[[bench]]
+name = "speed"
+harness = false
 
 [lints]
 workspace = true

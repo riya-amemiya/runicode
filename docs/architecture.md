@@ -480,6 +480,28 @@ categories, the bidi classes, the joining types, and the grapheme breaks
 stand in `lib.rs`, and so do the bounds of `gentype`, so an id that a new
 Unicode version moves needs an edit there.
 
+## Benchmark and fuzzing
+
+`benches/speed.rs` times each lookup over a text of four scripts, `is_nfc` and
+`nfc` over ASCII, Latin, Japanese, and Korean text, composed and decomposed,
+and `lookup_property_name`, `property_ranges`, and the operations of `CharSet`
+on `\w`. It prints the least time of 30 runs in nanoseconds, for one code
+point, for one byte, or for one call. `.github/workflows/bench.yml` runs it for
+the base and the head of a pull request with the label `benchmark`.
+
+`fuzz/` is a workspace of its own, so its dependency stays out of the lock file
+of the crate. The target `normalize` reads its input as text, with a
+replacement character for invalid UTF-8, and checks that `is_nfc` is true
+exactly when `nfc` changes nothing, that `nfc` changes no result of its own,
+and that a text, its canonical decomposition from `decompose`, and the join of
+its two normalized halves have the same `nfc`. The target `charset` reads two
+lists of ranges below U+3000 and a `CaseMode` from its input. It compares
+`union`, `intersect`, `subtract`, `xor`, and `negate` with the same operation on
+one flag for each code point, compares `case_closure` with
+`caseless_equivalents` of every member, and checks that the ranges of a result
+are sorted and leave a gap between them. ClusterFuzzLite runs both through
+`.clusterfuzzlite/build.sh`.
+
 ## Unicode version
 
 `VERSION` in `generate/src/main.rs` is the Unicode version of the tables. An
