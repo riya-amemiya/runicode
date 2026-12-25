@@ -62,6 +62,24 @@ cargo run -p generate
 
 The command downloads the data files from `https://www.unicode.org/Public/` with `curl` into `target/ucd/`, writes `src/tables.rs`, and formats it with `rustfmt`. The version of Unicode is `VERSION` in `generate/src/main.rs`. CI runs the command and fails when `src/tables.rs` differs from its output. A new version also needs its `ucd/auxiliary/GraphemeBreakTest.txt` in `tests/`.
 
+## Benchmark
+
+```bash
+cargo bench
+```
+
+It prints the time of each lookup, of `nfc` and `is_nfc` on text of four scripts, and of the operations of `CharSet`. The `benchmark` label on a pull request runs it on the base and the head.
+
+## Fuzzing
+
+```bash
+cargo +nightly install cargo-fuzz --locked
+cargo +nightly fuzz run normalize
+cargo +nightly fuzz run charset
+```
+
+`normalize` checks that `nfc` is stable, that it gives the same result for a text, for its canonical decomposition, and for its two normalized halves, and that `is_nfc` agrees with it. `charset` compares the operations of `CharSet` with the same operations on one flag for each code point.
+
 ## License
 
 The code is under the [MIT license](LICENSE). The tables in `src/tables.rs` are made from Unicode data files, which are under the [Unicode License v3](LICENSE-UNICODE), like `tests/GraphemeBreakTest.txt`.
