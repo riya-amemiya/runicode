@@ -8,10 +8,12 @@ const MAX: u32 = 0x2fff;
 fn set(bytes: &[u8]) -> CharSet {
     CharSet::from_ranges(
         bytes
-            .chunks_exact(3)
-            .map(|range| {
-                let start = u32::from(u16::from_le_bytes([range[0], range[1]])) & MAX;
-                (start, (start + u32::from(range[2])).min(MAX))
+            .as_chunks()
+            .0
+            .iter()
+            .map(|&[low, high, length]| {
+                let start = u32::from(u16::from_le_bytes([low, high])) & MAX;
+                (start, (start + u32::from(length)).min(MAX))
             })
             .collect(),
     )
