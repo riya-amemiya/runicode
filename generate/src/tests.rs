@@ -150,8 +150,13 @@ fn output_writes_a_table() {
 #[test]
 fn output_writes_an_enum_and_the_number_of_its_variants() {
     let mut out = Output::new("");
-    out.enumeration("Kind", &["A".to_owned(), "B".to_owned()]);
+    let variants = [("A", "The first."), ("B", "The second.\n\nIt is the last.")]
+        .map(|(name, about)| (name.to_owned(), about.to_owned()));
+    out.enumeration("Kind", "A kind.", &variants);
     let text = out.finish();
-    assert!(text.contains("pub enum Kind {\nA,\nB,\n}\n"));
-    assert!(text.contains("impl Kind {\npub const COUNT: usize = 2;\n}\n"));
+    assert!(text.contains("\n/// A kind.\n#[derive("));
+    assert!(text.contains(
+        "pub enum Kind {\n/// The first.\nA,\n/// The second.\n///\n/// It is the last.\nB,\n}\n"
+    ));
+    assert!(text.contains("\npub const COUNT: usize = 2;\n}\n"));
 }
