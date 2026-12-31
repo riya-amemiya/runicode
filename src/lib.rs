@@ -1,7 +1,8 @@
 //! Unicode 17.0.0 data: general categories, scripts and script extensions,
-//! binary properties, grapheme breaks, bidi classes, joining types, case
-//! folding, canonical decomposition and composition, Normalization Form C,
-//! and the IDNA mapping of UTS #46, with the property names that PCRE2 takes.
+//! binary properties, grapheme, sentence, and word breaks, ages, bidi classes,
+//! joining types, case folding, canonical decomposition and composition,
+//! Normalization Form C, and the IDNA mapping of UTS #46, with the property
+//! names of PCRE2 and of Unicode.
 //! The [`charset`] module holds sets of code point ranges built from them.
 
 pub mod charset;
@@ -13,7 +14,8 @@ mod values;
 use tables as t;
 pub use tables::{BinaryProperty, Script};
 pub use values::{
-    BidiClass, CategoryGroup, GeneralCategory, GraphemeBreak, Idna, JoiningType, Property,
+    Age, BidiClass, CategoryGroup, GeneralCategory, GraphemeBreak, Idna, JoiningType, Property,
+    SentenceBreak, WordBreak,
 };
 
 pub const MAX_UNICODE: u32 = 0x10_ffff;
@@ -445,7 +447,36 @@ fn is_word_category(category: GeneralCategory) -> bool {
 
 #[must_use]
 pub fn lookup_property_name(name: &[u8]) -> Option<Property> {
-    let names = t::PROPERTY_NAMES;
+    named(t::PROPERTY_NAMES, name)
+}
+
+#[must_use]
+pub fn lookup_property_value(property: &[u8], value: &[u8]) -> Option<Property> {
+    match property {
+        b"age" => named(t::AGE_NAMES, value),
+        b"gc" | b"generalcategory" => named(t::GENERAL_CATEGORY_NAMES, value),
+        b"gcb" | b"graphemeclusterbreak" => named(t::GRAPHEME_BREAK_NAMES, value),
+        b"sb" | b"sentencebreak" => named(t::SENTENCE_BREAK_NAMES, value),
+        b"sc" | b"script" => script_name(value).map(Property::Script),
+        b"scx" | b"scriptextensions" => script_name(value).map(Property::ScriptExtensions),
+        b"wb" | b"wordbreak" => named(t::WORD_BREAK_NAMES, value),
+        _ => None,
+    }
+}
+
+#[must_use]
+pub fn lookup_binary_property(name: &[u8]) -> Option<BinaryProperty> {
+    named(t::BINARY_PROPERTY_NAMES, name)
+}
+
+fn script_name(name: &[u8]) -> Option<Script> {
+    match lookup_property_name(name) {
+        Some(Property::Script(script)) => Some(script),
+        _ => None,
+    }
+}
+
+fn named<T: Copy>(names: &[(&str, T)], name: &[u8]) -> Option<T> {
     let idx = names.partition_point(|e| e.0.as_bytes() < name);
     match names.get(idx) {
         Some(e) if e.0.as_bytes() == name => Some(e.1),
@@ -542,6 +573,10 @@ pub fn property_ranges(property: Property) -> Vec<(u32, u32)> {
         }
         Property::BidiClass(class) => filter_table(t::BIDI_CLASS, |b| b == class),
         Property::Binary(property) => t::BINARY_PROPERTIES[property as usize].to_vec(),
+        Property::GraphemeBreak(value) => filter_table(t::GRAPHEME_BREAK, |b| b == value),
+        Property::SentenceBreak(value) => filter_table(t::SENTENCE_BREAK, |b| b == value),
+        Property::WordBreak(value) => filter_table(t::WORD_BREAK, |b| b == value),
+        Property::Age(age) => filter_table(t::AGE, |a| a <= age),
         Property::Alphanumeric => category_filter(is_letter_or_number),
         Property::Space => {
             let mut v = category_filter(|c| c.group() == CategoryGroup::Separator);
