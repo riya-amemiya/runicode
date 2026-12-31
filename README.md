@@ -42,7 +42,9 @@ Code points are `u32`. A property name is given in lowercase without spaces, hyp
 | --- | --- |
 | `general_category`, `script`, `script_extensions`, `grapheme_break` | The value of a property of one code point, as a variant of `GeneralCategory`, `Script`, or `GraphemeBreak` |
 | `grapheme_joins` | Whether no grapheme cluster boundary falls between two code points with the given values of `GraphemeBreak` |
-| `lookup_property_name`, `property_ranges` | The `Property` that a PCRE2 name stands for, and the code point ranges of a `Property` |
+| `lookup_property_name` | The `Property` that a PCRE2 name stands for |
+| `lookup_property_value`, `lookup_binary_property` | The `Property` that a property and a value of Unicode stand for, such as `gc` and `nd`, and the `BinaryProperty` with a name of Unicode |
+| `property_ranges` | The code point ranges of a `Property` |
 | `case_set` | The code points that differ from a code point only in case |
 | `decompose`, `compose` | The full canonical decomposition of a code point, and the primary composite of a pair of code points, Hangul syllables included |
 | `nfc`, `is_nfc` | Normalization Form C of a string, and whether a string is in that form |
@@ -52,9 +54,11 @@ Code points are `u32`. A property name is given in lowercase without spaces, hyp
 
 `grapheme_joins` follows the rules GB3 to GB9b and GB11 to GB13 of [UAX #29](https://www.unicode.org/reports/tr29/). Two pairs also depend on the text before them, and the caller checks it. A zero width joiner joins an Extended_Pictographic character only after another one, and two regional indicators join only when an odd number of them ends at the left one. Rule GB9c, which joins Indic conjuncts, is not part of it.
 
-`BidiClass`, `BinaryProperty`, `GraphemeBreak`, `JoiningType`, `Property`, and `Script` are non-exhaustive, because a new version of Unicode can add values to them.
+`lookup_property_value` takes the properties Age, General_Category, Grapheme_Cluster_Break, Script, Script_Extensions, Sentence_Break, and Word_Break, and every alias that Unicode gives to the property and to its value. A version of Unicode as the value of Age stands for the code points that this version or an earlier one assigned. The value Other of the three breaks and the value NA of Age have no name.
 
-The name `bidimirrored` stands for `BinaryProperty::BidiMirroringGlyph`, the code points that have a mirrored glyph in `BidiMirroring.txt`, as PCRE2 defines it, and not for every code point with the Unicode property Bidi_Mirrored.
+`BidiClass`, `BinaryProperty`, `GraphemeBreak`, `JoiningType`, `Property`, `Script`, `SentenceBreak`, and `WordBreak` are non-exhaustive, because a new version of Unicode can add values to them.
+
+`lookup_property_name` takes `bidimirrored` for `BinaryProperty::BidiMirroringGlyph`, the code points that have a mirrored glyph in `BidiMirroring.txt`, as PCRE2 defines it. `lookup_binary_property` returns the Unicode property Bidi_Mirrored for the same name.
 
 [docs/architecture.md](https://github.com/riya-amemiya/runicode/blob/main/docs/architecture.md) explains the tables, the lookups, and the generator.
 

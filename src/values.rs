@@ -11,6 +11,10 @@ pub enum Property {
     ScriptExtensions(Script),
     BidiClass(BidiClass),
     Binary(BinaryProperty),
+    GraphemeBreak(GraphemeBreak),
+    SentenceBreak(SentenceBreak),
+    WordBreak(WordBreak),
+    Age(Age),
     Alphanumeric,
     Space,
     Word,
@@ -117,6 +121,58 @@ pub enum GraphemeBreak {
     Other,
     Zwj,
     ExtendedPictographic,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[non_exhaustive]
+pub enum SentenceBreak {
+    Cr,
+    Lf,
+    Extend,
+    Sep,
+    Format,
+    Sp,
+    Lower,
+    Upper,
+    OLetter,
+    Numeric,
+    ATerm,
+    SContinue,
+    STerm,
+    Close,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[non_exhaustive]
+pub enum WordBreak {
+    Cr,
+    Lf,
+    Newline,
+    Extend,
+    Zwj,
+    RegionalIndicator,
+    Format,
+    Katakana,
+    HebrewLetter,
+    ALetter,
+    SingleQuote,
+    DoubleQuote,
+    MidNumLet,
+    MidLetter,
+    MidNum,
+    Numeric,
+    ExtendNumLet,
+    WSegSpace,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
+pub struct Age {
+    pub major: u8,
+    pub minor: u8,
+}
+
+pub(crate) const fn age(major: u8, minor: u8) -> Age {
+    Age { major, minor }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]

@@ -1,14 +1,13 @@
 use crate::Result;
 use crate::source::{self, CODE_POINTS, Source, aliases, code_points, loose, missing, rows};
 use crate::write::{Output, array, hex, slice, variant};
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const BLOCK: usize = 256;
 
 const UNKNOWN: &str = "Unknown";
 
-const GRAPHEME_OTHER: &str = "Other";
+const OTHER: &str = "Other";
 const EXTENDED_PICTOGRAPHIC: &str = "Extended_Pictographic";
 
 const GRAPHEME_BREAKS: [&str; 15] = [
@@ -24,13 +23,14 @@ const GRAPHEME_BREAKS: [&str; 15] = [
     "LV",
     "LVT",
     "Regional_Indicator",
-    GRAPHEME_OTHER,
+    OTHER,
     "ZWJ",
     EXTENDED_PICTOGRAPHIC,
 ];
 
 const ASCII: &str = "ASCII";
 const BIDI_MIRRORED: &str = "Bidi_Mirrored";
+const BIDI_MIRRORING_GLYPH: &str = "Bidi_Mirroring_Glyph";
 const CONJUNCT_BREAK: &str = "InCB";
 const CASED_LETTER: &str = "LC";
 
@@ -39,7 +39,7 @@ const PROPERTIES: [&str; 57] = [
     "ASCII_Hex_Digit",
     "Alphabetic",
     "Bidi_Control",
-    BIDI_MIRRORED,
+    BIDI_MIRRORING_GLYPH,
     "Case_Ignorable",
     "Cased",
     "Changes_When_Casefolded",
@@ -94,6 +94,19 @@ const PROPERTIES: [&str; 57] = [
     "XID_Start",
 ];
 
+const PROPERTIES_WITHOUT_A_PCRE2_NAME: [&str; 10] = [
+    BIDI_MIRRORED,
+    "Hyphen",
+    "Other_Alphabetic",
+    "Other_Default_Ignorable_Code_Point",
+    "Other_Grapheme_Extend",
+    "Other_ID_Continue",
+    "Other_ID_Start",
+    "Other_Lowercase",
+    "Other_Math",
+    "Other_Uppercase",
+];
+
 const OTHER_NAMES: [(&str, &str); 8] = [
     ("any", "Any"),
     ("l&", "CasedLetter"),
@@ -121,7 +134,7 @@ pub fn generate(source: &Source) -> Result<String> {
     let emoji = source.read("ucd/emoji/emoji-data.txt")?;
 
     let mut out = Output::new(
-        "use super::{BidiClass, CategoryGroup, GeneralCategory, GraphemeBreak, JoiningType, Property};",
+        "use super::values::age;\nuse super::{Age, BidiClass, CategoryGroup, GeneralCategory, GraphemeBreak, JoiningType, Property, SentenceBreak, WordBreak};",
     );
     out.enumeration(
         "Script",
@@ -131,7 +144,12 @@ pub fn generate(source: &Source) -> Result<String> {
             .map(|name| variant(name))
             .collect::<Vec<_>>(),
     );
-    out.enumeration("BinaryProperty", &PROPERTIES.map(binary_property));
+    out.enumeration(
+        "BinaryProperty",
+        &binary_properties()
+            .map(|name| variant(property_name(name)))
+            .collect::<Vec<_>>(),
+    );
     out.table(
         "GENERAL_CATEGORY",
         "(u32, u32, GeneralCategory)",
@@ -164,6 +182,9 @@ pub fn generate(source: &Source) -> Result<String> {
     properties(source, &emoji, &mut out)?;
     case_folding(source, &mut out)?;
     property_names(source, &characters, &scripts, &bidi, &mut out)?;
+    category_names(source, &mut out)?;
+    breaks(source, &mut out)?;
+    age_table(source, &mut out)?;
     normalization(source, &characters, &mut out)?;
     joining_types(source, &mut out)?;
     idna(source, &mut out)?;
@@ -359,7 +380,7 @@ impl Bidi {
 }
 
 fn grapheme_breaks(source: &Source, emoji: &str) -> Result<Vec<u8>> {
-    let mut values = vec![position(&GRAPHEME_BREAKS, GRAPHEME_OTHER)?; CODE_POINTS];
+    let mut values = vec![position(&GRAPHEME_BREAKS, OTHER)?; CODE_POINTS];
     for row in rows(emoji)? {
         if row.field(0)? == EXTENDED_PICTOGRAPHIC {
             row.fill(
@@ -379,23 +400,25 @@ fn properties(source: &Source, emoji: &str, out: &mut Output) -> Result<()> {
     let mirroring = source.read("ucd/BidiMirroring.txt")?;
     let core = source.read("ucd/DerivedCoreProperties.txt")?;
     let list = source.read("ucd/PropList.txt")?;
-    let mut sets = vec![vec![false; CODE_POINTS]; PROPERTIES.len()];
+    let derived = source.read("ucd/extracted/DerivedBinaryProperties.txt")?;
+    let names: Vec<&str> = binary_properties().collect();
+    let mut sets = vec![vec![false; CODE_POINTS]; names.len()];
     for row in rows(&mirroring)? {
         row.fill(
-            &mut sets[usize::from(position(&PROPERTIES, BIDI_MIRRORED)?)],
+            &mut sets[usize::from(position(&names, BIDI_MIRRORING_GLYPH)?)],
             true,
         );
     }
-    for text in [&core, &list, emoji] {
+    for text in [&core, &list, &derived, emoji] {
         for row in rows(text)? {
-            if let Ok(id) = position(&PROPERTIES, row.field(0)?) {
+            if let Ok(id) = position(&names, row.field(0)?) {
                 row.fill(&mut sets[usize::from(id)], true);
             }
         }
     }
-    sets[usize::from(position(&PROPERTIES, ASCII)?)][..0x80].fill(true);
+    sets[usize::from(position(&names, ASCII)?)][..0x80].fill(true);
     if let Some(id) = sets.iter().position(|set| !set.contains(&true)) {
-        return Err(format!("{}: no code points", PROPERTIES[id]));
+        return Err(format!("{}: no code points", names[id]));
     }
     out.table(
         "BINARY_PROPERTIES",
@@ -445,63 +468,194 @@ fn property_names(
     bidi: &Bidi,
     out: &mut Output,
 ) -> Result<()> {
-    let mut names: BTreeMap<String, String> = BTreeMap::new();
-    let mut add = |name: String, property: String| match names.entry(name) {
-        Entry::Occupied(known) if *known.get() != property => {
-            Err(format!("{}: a name of two properties", known.key()))
-        }
-        known => {
-            known.or_insert(property);
-            Ok(())
-        }
-    };
+    let mut names = NameTable::default();
     for (name, property) in OTHER_NAMES {
-        add(name.to_owned(), property.to_owned())?;
+        names.add(name, property)?;
     }
     for (name, long) in characters.names.short.iter().zip(&characters.names.long) {
-        match name.len() {
-            1 => add(loose(name), property("CategoryGroup", long))?,
-            _ if name == CASED_LETTER => {}
-            _ => add(loose(name), property("GeneralCategory", long))?,
+        if name != CASED_LETTER {
+            names.add(name, &category(name, long))?;
         }
     }
     for (name, long) in bidi.names.short.iter().zip(&bidi.names.long) {
-        add(format!("bidi{}", loose(name)), property("BidiClass", long))?;
+        names.add(&format!("bidi{name}"), &property("BidiClass", long))?;
     }
     let values = source.read("ucd/PropertyValueAliases.txt")?;
     for alias in aliases(&values).iter().filter(|a| a[0] == "sc") {
         if scripts.names.iter().any(|name| name == alias[2]) {
             for name in &alias[1..] {
-                add(loose(name), property("Script", alias[2]))?;
+                names.add(name, &property("Script", alias[2]))?;
             }
         }
     }
-    let properties = source.read("ucd/PropertyAliases.txt")?;
-    let properties = aliases(&properties);
-    for name in PROPERTIES {
-        let property = format!("Binary(BinaryProperty::{})", binary_property(name));
-        add(loose(name), property.clone())?;
-        for alias in properties.iter().filter(|a| a[1] == name) {
-            for name in alias {
-                add(loose(name), property.clone())?;
-            }
-        }
-    }
-    out.table(
-        "PROPERTY_NAMES",
-        "(&str, Property)",
-        names
+    let text = source.read("ucd/PropertyAliases.txt")?;
+    let properties = aliases(&text);
+    let add = |names: &mut NameTable, name: &str, value: &str| {
+        names.add(name, value)?;
+        properties
             .iter()
-            .map(|(name, property)| format!("({name:?}, Property::{property})")),
-    );
+            .filter(|a| a[1] == name)
+            .flatten()
+            .try_for_each(|alias| names.add(alias, value))
+    };
+    for name in PROPERTIES {
+        let value = format!("Binary({})", value("BinaryProperty", property_name(name)));
+        match name {
+            BIDI_MIRRORING_GLYPH => add(&mut names, BIDI_MIRRORED, &value)?,
+            _ => add(&mut names, name, &value)?,
+        }
+    }
+    let mut binary = NameTable::default();
+    for name in
+        binary_properties().filter(|name| !matches!(*name, BIDI_MIRRORING_GLYPH | CONJUNCT_BREAK))
+    {
+        add(&mut binary, name, &variant(name))?;
+    }
+    names.write("PROPERTY_NAMES", "Property", out);
+    binary.write("BINARY_PROPERTY_NAMES", "BinaryProperty", out);
     Ok(())
 }
 
-fn binary_property(name: &str) -> String {
+#[derive(Default)]
+pub struct NameTable {
+    values: BTreeMap<String, String>,
+}
+
+impl NameTable {
+    pub fn add(&mut self, name: &str, value: &str) -> Result<()> {
+        match self.values.insert(loose(name), value.to_owned()) {
+            Some(known) if known != value => {
+                Err(format!("{name}: a name of {known} and of {value}"))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    pub fn write(self, table: &str, kind: &str, out: &mut Output) {
+        out.table(
+            table,
+            &format!("(&str, {kind})"),
+            self.values
+                .into_iter()
+                .map(|(name, value)| format!("({name:?}, {kind}::{value})")),
+        );
+    }
+}
+
+fn category_names(source: &Source, out: &mut Output) -> Result<()> {
+    let text = source.read("ucd/PropertyValueAliases.txt")?;
+    let mut names = NameTable::default();
+    for alias in aliases(&text).iter().filter(|a| a[0] == "gc") {
+        for name in &alias[1..] {
+            names.add(name, &category(alias[1], alias[2]))?;
+        }
+    }
+    names.write("GENERAL_CATEGORY_NAMES", "Property", out);
+    Ok(())
+}
+
+fn category(short: &str, long: &str) -> String {
+    match short.len() {
+        1 => property("CategoryGroup", long),
+        _ if short == CASED_LETTER => variant(long),
+        _ => property("GeneralCategory", long),
+    }
+}
+
+fn breaks(source: &Source, out: &mut Output) -> Result<()> {
+    break_names(
+        source,
+        out,
+        "GCB",
+        "GraphemeBreak",
+        "GRAPHEME_BREAK",
+        |name| GRAPHEME_BREAKS.contains(&name),
+    )?;
+    for (file, property, kind, table) in [
+        (
+            "SentenceBreakProperty",
+            "SB",
+            "SentenceBreak",
+            "SENTENCE_BREAK",
+        ),
+        ("WordBreakProperty", "WB", "WordBreak", "WORD_BREAK"),
+    ] {
+        let text = source.read(&format!("ucd/auxiliary/{file}.txt"))?;
+        let names = Names::read(source, property)?.long;
+        let other = position(&names, OTHER)?;
+        let mut values = vec![other; CODE_POINTS];
+        for row in rows(&text)? {
+            row.fill(&mut values, position(&names, row.field(0)?)?);
+        }
+        out.table(
+            table,
+            &format!("(u32, u32, {kind})"),
+            spans(kind, &names, ranges(&values).filter(|r| r.2 != other)),
+        );
+        break_names(source, out, property, kind, table, |name| {
+            position(&names, name).is_ok_and(|id| values.contains(&id))
+        })?;
+    }
+    Ok(())
+}
+
+fn break_names(
+    source: &Source,
+    out: &mut Output,
+    key: &str,
+    kind: &str,
+    table: &str,
+    is_used: impl Fn(&str) -> bool,
+) -> Result<()> {
+    let text = source.read("ucd/PropertyValueAliases.txt")?;
+    let mut names = NameTable::default();
+    for alias in aliases(&text)
+        .iter()
+        .filter(|a| a[0] == key && a[2] != OTHER && is_used(a[2]))
+    {
+        for name in &alias[1..] {
+            names.add(name, &property(kind, alias[2]))?;
+        }
+    }
+    names.write(&format!("{table}_NAMES"), "Property", out);
+    Ok(())
+}
+
+fn age_table(source: &Source, out: &mut Output) -> Result<()> {
+    out.table(
+        "AGE",
+        "(u32, u32, Age)",
+        ranges(&ages(source)?).filter(|r| r.2 != UNASSIGNED).map(
+            |(first, last, (major, minor))| {
+                format!("({}, {}, age({major}, {minor}))", hex(first), hex(last))
+            },
+        ),
+    );
+    let text = source.read("ucd/PropertyValueAliases.txt")?;
+    let mut names = NameTable::default();
+    for alias in aliases(&text)
+        .iter()
+        .filter(|a| a[0] == "age" && a[1] != "NA")
+    {
+        let (major, minor) = age(alias[1])?;
+        for name in &alias[1..] {
+            names.add(name, &format!("Age(age({major}, {minor}))"))?;
+        }
+    }
+    names.write("AGE_NAMES", "Property", out);
+    Ok(())
+}
+
+fn binary_properties() -> impl Iterator<Item = &'static str> {
+    PROPERTIES
+        .into_iter()
+        .chain(PROPERTIES_WITHOUT_A_PCRE2_NAME)
+}
+
+fn property_name(name: &str) -> &str {
     match name {
-        BIDI_MIRRORED => variant("Bidi_Mirroring_Glyph"),
-        CONJUNCT_BREAK => variant("Indic_Conjunct_Break"),
-        _ => variant(name),
+        CONJUNCT_BREAK => "Indic_Conjunct_Break",
+        _ => name,
     }
 }
 
