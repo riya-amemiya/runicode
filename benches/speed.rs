@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use runicode::charset::{CaseMode, CharSet};
 use runicode::{
-    MAX_UNICODE, PropKind, bidi_class, decompose, general_category, grapheme_break, idna, is_nfc,
+    MAX_UNICODE, Property, bidi_class, decompose, general_category, grapheme_break, idna, is_nfc,
     joining_type, lookup_property_name, nfc, property_ranges, script, script_extensions,
 };
 
@@ -102,10 +102,10 @@ fn main() {
         black_box(lookup_property_name(black_box(b"greek")));
     });
     row("`property_ranges` of `Word`", 1, &|| {
-        black_box(property_ranges(black_box(PropKind::Word), 0));
+        black_box(property_ranges(black_box(Property::Word)));
     });
-    let word = CharSet::from_ranges(property_ranges(PropKind::Word, 0));
-    let space = CharSet::from_ranges(property_ranges(PropKind::Space, 0));
+    let word = CharSet::from_ranges(property_ranges(Property::Word));
+    let space = CharSet::from_ranges(property_ranges(Property::Space));
     let mode = CaseMode {
         unicode: true,
         restrict: false,

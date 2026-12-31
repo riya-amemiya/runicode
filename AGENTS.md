@@ -8,9 +8,10 @@ points.
 
 | Path | Contents |
 | --- | --- |
-| `src/lib.rs` | The constants and the functions that read the tables |
+| `src/lib.rs` | The functions that read the tables |
+| `src/values.rs` | `Property` and the enums of the property values |
 | `src/charset.rs` | `CharSet` and `CaseMode` |
-| `src/tables.rs` | The tables, written by `generate` |
+| `src/tables.rs` | The tables, `Script`, and `BinaryProperty`, written by `generate` |
 | `src/tests.rs`, `tests/` | The unit tests, and the grapheme break test file of Unicode |
 | `generate/` | The program that downloads the Unicode data and writes `src/tables.rs` |
 | `benches/speed.rs` | The time of the lookups, of `nfc`, and of `CharSet` |
@@ -41,8 +42,8 @@ cargo +nightly fuzz run charset -- -runs=100000
   needs the approval of the maintainer.
 - `src/tables.rs` is never edited by hand. Change the rule in
   `generate/src/tables.rs` and run the generator.
-- The ids of categories, scripts, bidi classes, and binary properties are part
-  of the API, so a change of one is a breaking change.
+- The names and the order of the variants of an enum are part of the API, so a
+  change of one is a breaking change. A new variant goes to the end of its enum.
 - A function takes any `u32` as a code point and does not panic on one above
   `0x10FFFF`.
 - Source files carry no comments except the documentation at the top of
