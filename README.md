@@ -1,6 +1,6 @@
 # runicode
 
-Unicode 17.0.0 character data and sets of code points for Rust. It holds the general categories, scripts, binary properties, grapheme breaks, bidi classes, joining types, and case folding of every code point, builds Normalization Form C, and holds the IDNA mapping table of UTS #46. The crate has no dependencies and no `unsafe` code.
+Unicode 18.0.0 character data and sets of code points for Rust. It holds the general categories, scripts, binary properties, grapheme breaks, bidi classes, joining types, and case folding of every code point, builds Normalization Form C, and holds the IDNA mapping table of UTS #46. The crate has no dependencies and no `unsafe` code.
 
 ## Installation
 
