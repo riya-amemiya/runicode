@@ -8,106 +8,13 @@ pub mod charset;
 mod tables;
 #[cfg(test)]
 mod tests;
+mod values;
 
 use tables as t;
-pub use tables::{
-    SCRIPT_BOPOMOFO, SCRIPT_COMMON, SCRIPT_COUNT, SCRIPT_HAN, SCRIPT_HANGUL, SCRIPT_HIRAGANA,
-    SCRIPT_INHERITED, SCRIPT_KATAKANA, SCRIPT_UNKNOWN,
+pub use tables::{BinaryProperty, Script};
+pub use values::{
+    BidiClass, CategoryGroup, GeneralCategory, GraphemeBreak, Idna, JoiningType, Property,
 };
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum PropKind {
-    Sc,
-    Scx,
-    Pc,
-    Gc,
-    Bidi,
-    Bool,
-    Any,
-    Lamp,
-    Alnum,
-    PxSpace,
-    Space,
-    Ucnc,
-    Word,
-    PxGraph,
-    PxPrint,
-    PxPunct,
-    PxXdigit,
-}
-
-pub const CC: u8 = 0;
-pub const CF: u8 = 1;
-pub const CN: u8 = 2;
-pub const LL: u8 = 5;
-pub const LT: u8 = 8;
-pub const LU: u8 = 9;
-pub const MN: u8 = 12;
-pub const ND: u8 = 13;
-pub const PC: u8 = 16;
-pub const ZL: u8 = 27;
-pub const ZP: u8 = 28;
-
-pub const GB_CR: u8 = 0;
-pub const GB_LF: u8 = 1;
-pub const GB_CONTROL: u8 = 2;
-pub const GB_EXTEND: u8 = 3;
-pub const GB_PREPEND: u8 = 4;
-pub const GB_SPACING_MARK: u8 = 5;
-pub const GB_L: u8 = 6;
-pub const GB_V: u8 = 7;
-pub const GB_T: u8 = 8;
-pub const GB_LV: u8 = 9;
-pub const GB_LVT: u8 = 10;
-pub const GB_RI: u8 = 11;
-pub const GB_OTHER: u8 = 12;
-pub const GB_ZWJ: u8 = 13;
-pub const GB_EXT_PICT: u8 = 14;
-
-const fn joins(left: u8, right: u8) -> bool {
-    match (left, right) {
-        (GB_CR, GB_LF) => true,
-        (GB_CR | GB_LF | GB_CONTROL, _) | (_, GB_CR | GB_LF | GB_CONTROL) => false,
-        (GB_L, GB_L | GB_V | GB_LV | GB_LVT)
-        | (GB_LV | GB_V, GB_V | GB_T)
-        | (GB_LVT | GB_T, GB_T)
-        | (_, GB_EXTEND | GB_ZWJ | GB_SPACING_MARK)
-        | (GB_PREPEND, _)
-        | (GB_ZWJ, GB_EXT_PICT)
-        | (GB_RI, GB_RI) => true,
-        _ => false,
-    }
-}
-
-const fn joined_after(left: u8) -> u32 {
-    let mut set = 0;
-    let mut right = 0;
-    while right <= GB_EXT_PICT {
-        if joins(left, right) {
-            set |= 1 << right;
-        }
-        right += 1;
-    }
-    set
-}
-
-pub static GB_TABLE: [u32; 15] = [
-    joined_after(GB_CR),
-    joined_after(GB_LF),
-    joined_after(GB_CONTROL),
-    joined_after(GB_EXTEND),
-    joined_after(GB_PREPEND),
-    joined_after(GB_SPACING_MARK),
-    joined_after(GB_L),
-    joined_after(GB_V),
-    joined_after(GB_T),
-    joined_after(GB_LV),
-    joined_after(GB_LVT),
-    joined_after(GB_RI),
-    joined_after(GB_OTHER),
-    joined_after(GB_ZWJ),
-    joined_after(GB_EXT_PICT),
-];
 
 pub const MAX_UNICODE: u32 = 0x10_ffff;
 
@@ -120,38 +27,17 @@ fn lookup<T: Copy>(table: &[(u32, u32, T)], c: u32) -> Option<T> {
 }
 
 #[must_use]
-pub fn general_category(c: u32) -> u8 {
-    lookup(t::GENERAL_CATEGORY, c).unwrap_or(CN)
+pub fn general_category(c: u32) -> GeneralCategory {
+    lookup(t::GENERAL_CATEGORY, c).unwrap_or(GeneralCategory::Unassigned)
 }
 
 #[must_use]
-pub fn gentype(category: u8) -> u8 {
-    match category {
-        0..=4 => 0,
-        5..=9 => 1,
-        10..=12 => 2,
-        13..=15 => 3,
-        16..=22 => 4,
-        23..=26 => 5,
-        _ => 6,
-    }
-}
-
-pub const GT_C: u8 = 0;
-pub const GT_L: u8 = 1;
-pub const GT_M: u8 = 2;
-pub const GT_N: u8 = 3;
-pub const GT_P: u8 = 4;
-pub const GT_S: u8 = 5;
-pub const GT_Z: u8 = 6;
-
-#[must_use]
-pub fn script(c: u32) -> u8 {
-    lookup(t::SCRIPT, c).unwrap_or(t::SCRIPT_UNKNOWN)
+pub fn script(c: u32) -> Script {
+    lookup(t::SCRIPT, c).unwrap_or(Script::Unknown)
 }
 
 #[must_use]
-pub fn script_extensions(c: u32) -> &'static [u8] {
+pub fn script_extensions(c: u32) -> &'static [Script] {
     match lookup(t::SCRIPT_EXTENSIONS, c) {
         Some(i) => t::SCRIPT_EXTENSION_LISTS[usize::from(i)],
         None => &[],
@@ -159,58 +45,76 @@ pub fn script_extensions(c: u32) -> &'static [u8] {
 }
 
 #[must_use]
-pub fn grapheme_break(c: u32) -> u8 {
-    lookup(t::GRAPHEME_BREAK, c).unwrap_or(GB_OTHER)
+pub fn grapheme_break(c: u32) -> GraphemeBreak {
+    lookup(t::GRAPHEME_BREAK, c).unwrap_or(GraphemeBreak::Other)
 }
-
-pub const BIDI_AL: u8 = 0;
-pub const BIDI_AN: u8 = 1;
-pub const BIDI_B: u8 = 2;
-pub const BIDI_BN: u8 = 3;
-pub const BIDI_CS: u8 = 4;
-pub const BIDI_EN: u8 = 5;
-pub const BIDI_ES: u8 = 6;
-pub const BIDI_ET: u8 = 7;
-pub const BIDI_FSI: u8 = 8;
-pub const BIDI_L: u8 = 9;
-pub const BIDI_LRE: u8 = 10;
-pub const BIDI_LRI: u8 = 11;
-pub const BIDI_LRO: u8 = 12;
-pub const BIDI_NSM: u8 = 13;
-pub const BIDI_ON: u8 = 14;
-pub const BIDI_PDF: u8 = 15;
-pub const BIDI_PDI: u8 = 16;
-pub const BIDI_R: u8 = 17;
-pub const BIDI_RLE: u8 = 18;
-pub const BIDI_RLI: u8 = 19;
-pub const BIDI_RLO: u8 = 20;
-pub const BIDI_S: u8 = 21;
-pub const BIDI_WS: u8 = 22;
 
 #[must_use]
-pub fn bidi_class(c: u32) -> u8 {
-    lookup(t::BIDI_CLASS, c).unwrap_or(BIDI_L)
+pub fn grapheme_joins(left: GraphemeBreak, right: GraphemeBreak) -> bool {
+    JOINED_AFTER[left as usize] & (1 << right as u32) != 0
 }
 
-pub const JT_U: u8 = 0;
-pub const JT_C: u8 = 1;
-pub const JT_D: u8 = 2;
-pub const JT_L: u8 = 3;
-pub const JT_R: u8 = 4;
-pub const JT_T: u8 = 5;
+static JOINED_AFTER: [u32; GRAPHEME_BREAKS.len()] = {
+    let mut out = [0; GRAPHEME_BREAKS.len()];
+    let mut left = 0;
+    while left < out.len() {
+        let mut right = 0;
+        while right < out.len() {
+            if joins(GRAPHEME_BREAKS[left], GRAPHEME_BREAKS[right]) {
+                out[GRAPHEME_BREAKS[left] as usize] |= 1 << GRAPHEME_BREAKS[right] as u32;
+            }
+            right += 1;
+        }
+        left += 1;
+    }
+    out
+};
+
+const GRAPHEME_BREAKS: [GraphemeBreak; 15] = [
+    GraphemeBreak::Cr,
+    GraphemeBreak::Lf,
+    GraphemeBreak::Control,
+    GraphemeBreak::Extend,
+    GraphemeBreak::Prepend,
+    GraphemeBreak::SpacingMark,
+    GraphemeBreak::L,
+    GraphemeBreak::V,
+    GraphemeBreak::T,
+    GraphemeBreak::Lv,
+    GraphemeBreak::Lvt,
+    GraphemeBreak::RegionalIndicator,
+    GraphemeBreak::Other,
+    GraphemeBreak::Zwj,
+    GraphemeBreak::ExtendedPictographic,
+];
+
+const fn joins(left: GraphemeBreak, right: GraphemeBreak) -> bool {
+    use GraphemeBreak::{
+        Control, Cr, Extend, ExtendedPictographic, L, Lf, Lv, Lvt, Prepend, RegionalIndicator,
+        SpacingMark, T, V, Zwj,
+    };
+    match (left, right) {
+        (Cr, Lf) => true,
+        (Cr | Lf | Control, _) | (_, Cr | Lf | Control) => false,
+        (L, L | V | Lv | Lvt)
+        | (Lv | V, V | T)
+        | (Lvt | T, T)
+        | (_, Extend | Zwj | SpacingMark)
+        | (Prepend, _)
+        | (Zwj, ExtendedPictographic)
+        | (RegionalIndicator, RegionalIndicator) => true,
+        _ => false,
+    }
+}
 
 #[must_use]
-pub fn joining_type(c: u32) -> u8 {
-    lookup(t::JOINING_TYPE, c).unwrap_or(JT_U)
+pub fn bidi_class(c: u32) -> BidiClass {
+    lookup(t::BIDI_CLASS, c).unwrap_or(BidiClass::LeftToRight)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum Idna {
-    Valid,
-    Ignored,
-    Disallowed,
-    Deviation,
-    Mapped(&'static [u32]),
+#[must_use]
+pub fn joining_type(c: u32) -> JoiningType {
+    lookup(t::JOINING_TYPE, c).unwrap_or(JoiningType::NonJoining)
 }
 
 const IDNA_VALID: u16 = 0;
@@ -508,32 +412,43 @@ pub fn case_set(c: u32) -> Option<&'static [u32]> {
     }
 }
 
-#[must_use]
-pub fn case_map_range(lo: u32, hi: u32) -> &'static [(u32, u16)] {
+fn case_map_range(lo: u32, hi: u32) -> &'static [(u32, u16)] {
     let map = t::CASE_FOLD_MAP;
     let a = map.partition_point(|e| e.0 < lo);
     let b = map.partition_point(|e| e.0 <= hi);
     &map[a..b]
 }
 
-#[must_use]
-pub fn case_set_by_id(id: u16) -> &'static [u32] {
+fn case_set_by_id(id: u16) -> &'static [u32] {
     t::CASE_FOLD_SETS[usize::from(id)]
 }
 
 #[must_use]
 pub fn is_word_ucp(c: u32) -> bool {
-    let cat = general_category(c);
-    let g = gentype(cat);
-    g == GT_L || g == GT_N || cat == MN || cat == PC
+    is_word_category(general_category(c))
+}
+
+fn is_letter_or_number(category: GeneralCategory) -> bool {
+    matches!(
+        category.group(),
+        CategoryGroup::Letter | CategoryGroup::Number
+    )
+}
+
+fn is_word_category(category: GeneralCategory) -> bool {
+    is_letter_or_number(category)
+        || matches!(
+            category,
+            GeneralCategory::NonspacingMark | GeneralCategory::ConnectorPunctuation
+        )
 }
 
 #[must_use]
-pub fn lookup_property_name(name: &[u8]) -> Option<(PropKind, u16)> {
+pub fn lookup_property_name(name: &[u8]) -> Option<Property> {
     let names = t::PROPERTY_NAMES;
     let idx = names.partition_point(|e| e.0.as_bytes() < name);
     match names.get(idx) {
-        Some(e) if e.0.as_bytes() == name => Some((e.1, e.2)),
+        Some(e) if e.0.as_bytes() == name => Some(e.1),
         _ => None,
     }
 }
@@ -560,7 +475,7 @@ fn filter_table<T: Copy>(table: &[(u32, u32, T)], mut f: impl FnMut(T) -> bool) 
     out
 }
 
-fn category_filter(f: impl Fn(u8) -> bool) -> Vec<(u32, u32)> {
+fn category_filter(f: impl Fn(GeneralCategory) -> bool) -> Vec<(u32, u32)> {
     filter_table(t::GENERAL_CATEGORY, f)
 }
 
@@ -602,66 +517,72 @@ fn merge(mut v: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
 }
 
 #[must_use]
-pub fn property_ranges(kind: PropKind, value: u16) -> Vec<(u32, u32)> {
-    match kind {
-        PropKind::Any => vec![(0, MAX_UNICODE)],
-        PropKind::Lamp => category_filter(|c| c == LL || c == LU || c == LT),
-        PropKind::Pc => category_filter(|c| u16::from(c) == value),
-        PropKind::Gc => category_filter(|c| u16::from(gentype(c)) == value),
-        PropKind::Sc => filter_table(t::SCRIPT, |s| u16::from(s) == value),
-        PropKind::Scx => {
-            let mut v = filter_table(t::SCRIPT, |s| u16::from(s) == value);
+pub fn property_ranges(property: Property) -> Vec<(u32, u32)> {
+    match property {
+        Property::Any => vec![(0, MAX_UNICODE)],
+        Property::GeneralCategory(category) => category_filter(|c| c == category),
+        Property::CategoryGroup(group) => category_filter(|c| c.group() == group),
+        Property::CasedLetter => category_filter(|c| {
+            matches!(
+                c,
+                GeneralCategory::LowercaseLetter
+                    | GeneralCategory::TitlecaseLetter
+                    | GeneralCategory::UppercaseLetter
+            )
+        }),
+        Property::Script(script) => filter_table(t::SCRIPT, |s| s == script),
+        Property::ScriptExtensions(script) => {
+            let mut v = filter_table(t::SCRIPT, |s| s == script);
             for &(a, b, idx) in t::SCRIPT_EXTENSIONS {
-                if t::SCRIPT_EXTENSION_LISTS[usize::from(idx)].contains(&(value as u8)) {
+                if t::SCRIPT_EXTENSION_LISTS[usize::from(idx)].contains(&script) {
                     v.push((a, b));
                 }
             }
             merge(v)
         }
-        PropKind::Bidi => filter_table(t::BIDI_CLASS, |b| u16::from(b) == value),
-        PropKind::Bool => t::BOOL_PROPERTIES[usize::from(value)].to_vec(),
-        PropKind::Alnum => category_filter(|c| {
-            let g = gentype(c);
-            g == GT_L || g == GT_N
-        }),
-        PropKind::Space | PropKind::PxSpace => {
-            let mut v = category_filter(|c| gentype(c) == GT_Z);
+        Property::BidiClass(class) => filter_table(t::BIDI_CLASS, |b| b == class),
+        Property::Binary(property) => t::BINARY_PROPERTIES[property as usize].to_vec(),
+        Property::Alphanumeric => category_filter(is_letter_or_number),
+        Property::Space => {
+            let mut v = category_filter(|c| c.group() == CategoryGroup::Separator);
             v.extend(hspace_ranges());
             v.extend(vspace_ranges());
             merge(v)
         }
-        PropKind::Word => category_filter(|c| {
-            let g = gentype(c);
-            g == GT_L || g == GT_N || c == MN || c == PC
-        }),
-        PropKind::Ucnc => vec![
+        Property::Word => category_filter(is_word_category),
+        Property::UniversalCharacterName => vec![
             (0x24, 0x24),
             (0x40, 0x40),
             (0x60, 0x60),
             (0xa0, 0xd7ff),
             (0xe000, MAX_UNICODE),
         ],
-        PropKind::PxGraph => {
-            let v = category_filter(|c| {
-                let g = gentype(c);
-                g != GT_Z && (g != GT_C || c == CF)
+        Property::PosixGraph => {
+            let v = category_filter(|c| match c.group() {
+                CategoryGroup::Separator => false,
+                CategoryGroup::Other => c == GeneralCategory::Format,
+                _ => true,
             });
             subtract_points(v, &[(0x61c, 0x61c), (0x180e, 0x180e), (0x2066, 0x2069)])
         }
-        PropKind::PxPrint => {
-            let v = category_filter(|c| c != ZL && c != ZP && (gentype(c) != GT_C || c == CF));
+        Property::PosixPrint => {
+            let v = category_filter(|c| match c.group() {
+                CategoryGroup::Separator => c == GeneralCategory::SpaceSeparator,
+                CategoryGroup::Other => c == GeneralCategory::Format,
+                _ => true,
+            });
             subtract_points(v, &[(0x61c, 0x61c), (0x2066, 0x2069)])
         }
-        PropKind::PxPunct => {
-            let mut v = category_filter(|c| gentype(c) == GT_P);
+        Property::PosixPunct => {
+            let mut v = category_filter(|c| c.group() == CategoryGroup::Punctuation);
             for c in 0u32..128 {
-                if gentype(general_category(c)) == GT_S {
+                if general_category(c).group() == CategoryGroup::Symbol {
                     v.push((c, c));
                 }
             }
             merge(v)
         }
-        PropKind::PxXdigit => vec![
+        Property::PosixXdigit => vec![
             (0x30, 0x39),
             (0x41, 0x46),
             (0x61, 0x66),
@@ -699,7 +620,7 @@ pub fn digit_set_zero(c: u32) -> Option<u32> {
     let table = t::GENERAL_CATEGORY;
     let idx = table.partition_point(|r| r.1 < c);
     let r = table.get(idx)?;
-    if r.0 > c || r.2 != ND {
+    if r.0 > c || r.2 != GeneralCategory::DecimalNumber {
         return None;
     }
     Some(r.0 + (c - r.0) / 10 * 10)

@@ -315,73 +315,129 @@ fn nfc_of_one_code_point_that_it_holds_is_that_code_point() {
 }
 
 #[test]
-fn bidi_class_constants_are_the_values_of_the_property_names() {
-    let names: [(&[u8], u8); 23] = [
-        (b"bidial", BIDI_AL),
-        (b"bidian", BIDI_AN),
-        (b"bidib", BIDI_B),
-        (b"bidibn", BIDI_BN),
-        (b"bidics", BIDI_CS),
-        (b"bidien", BIDI_EN),
-        (b"bidies", BIDI_ES),
-        (b"bidiet", BIDI_ET),
-        (b"bidifsi", BIDI_FSI),
-        (b"bidil", BIDI_L),
-        (b"bidilre", BIDI_LRE),
-        (b"bidilri", BIDI_LRI),
-        (b"bidilro", BIDI_LRO),
-        (b"bidinsm", BIDI_NSM),
-        (b"bidion", BIDI_ON),
-        (b"bidipdf", BIDI_PDF),
-        (b"bidipdi", BIDI_PDI),
-        (b"bidir", BIDI_R),
-        (b"bidirle", BIDI_RLE),
-        (b"bidirli", BIDI_RLI),
-        (b"bidirlo", BIDI_RLO),
-        (b"bidis", BIDI_S),
-        (b"bidiws", BIDI_WS),
+fn property_names_of_bidi_classes_lead_to_the_class() {
+    let names: [(&[u8], BidiClass); 23] = [
+        (b"bidial", BidiClass::ArabicLetter),
+        (b"bidian", BidiClass::ArabicNumber),
+        (b"bidib", BidiClass::ParagraphSeparator),
+        (b"bidibn", BidiClass::BoundaryNeutral),
+        (b"bidics", BidiClass::CommonSeparator),
+        (b"bidien", BidiClass::EuropeanNumber),
+        (b"bidies", BidiClass::EuropeanSeparator),
+        (b"bidiet", BidiClass::EuropeanTerminator),
+        (b"bidifsi", BidiClass::FirstStrongIsolate),
+        (b"bidil", BidiClass::LeftToRight),
+        (b"bidilre", BidiClass::LeftToRightEmbedding),
+        (b"bidilri", BidiClass::LeftToRightIsolate),
+        (b"bidilro", BidiClass::LeftToRightOverride),
+        (b"bidinsm", BidiClass::NonspacingMark),
+        (b"bidion", BidiClass::OtherNeutral),
+        (b"bidipdf", BidiClass::PopDirectionalFormat),
+        (b"bidipdi", BidiClass::PopDirectionalIsolate),
+        (b"bidir", BidiClass::RightToLeft),
+        (b"bidirle", BidiClass::RightToLeftEmbedding),
+        (b"bidirli", BidiClass::RightToLeftIsolate),
+        (b"bidirlo", BidiClass::RightToLeftOverride),
+        (b"bidis", BidiClass::SegmentSeparator),
+        (b"bidiws", BidiClass::WhiteSpace),
     ];
     for (name, class) in names {
-        assert_eq!(
-            lookup_property_name(name),
-            Some((PropKind::Bidi, u16::from(class)))
-        );
+        assert_eq!(lookup_property_name(name), Some(Property::BidiClass(class)));
     }
 }
 
 #[test]
+fn group_of_a_general_category_has_the_first_letter_of_its_name() {
+    let mut categories = 0;
+    for (name, property) in t::PROPERTY_NAMES {
+        if let Property::GeneralCategory(category) = property {
+            assert_eq!(
+                lookup_property_name(&name.as_bytes()[..1]),
+                Some(Property::CategoryGroup(category.group())),
+                "{name}"
+            );
+            categories += 1;
+        }
+    }
+    assert_eq!(categories, 30);
+}
+
+#[test]
+fn names_of_bidi_mirrored_lead_to_the_code_points_with_a_mirrored_glyph() {
+    let mirrored = Some(Property::Binary(BinaryProperty::BidiMirroringGlyph));
+    assert_eq!(lookup_property_name(b"bidimirrored"), mirrored);
+    assert_eq!(lookup_property_name(b"bidim"), mirrored);
+}
+
+#[test]
+fn lookup_property_name_returns_none_for_an_unknown_name() {
+    assert_eq!(lookup_property_name(b""), None);
+    assert_eq!(lookup_property_name(b"Greek"), None);
+    assert_eq!(lookup_property_name(b"klingon"), None);
+}
+
+#[test]
+fn property_ranges_are_sorted_and_apart_for_every_property_name() {
+    for (name, property) in t::PROPERTY_NAMES {
+        let ranges = property_ranges(*property);
+        assert!(!ranges.is_empty(), "{name}");
+        assert!(ranges.iter().all(|r| r.0 <= r.1), "{name}");
+        assert!(ranges.windows(2).all(|w| w[0].1 < w[1].0), "{name}");
+    }
+}
+
+#[test]
+fn script_extensions_name_the_scripts_that_use_a_code_point() {
+    assert_eq!(script(0x3b1), Script::Greek);
+    assert_eq!(script(0x1802), Script::Common);
+    assert_eq!(
+        script_extensions(0x1802),
+        [Script::Mongolian, Script::PhagsPa]
+    );
+    assert_eq!(script(MAX_UNICODE + 1), Script::Unknown);
+    assert_eq!(script_extensions(MAX_UNICODE + 1), []);
+}
+
+#[test]
+fn from_ranges_leaves_out_a_reversed_range() {
+    let set = charset::CharSet::from_ranges(vec![(0x7a, 0x61), (0x41, 0x5a), (0x30, 0x2f)]);
+    assert_eq!(set.ranges(), [(0x41, 0x5a)]);
+    assert_eq!(set.len(), 26);
+}
+
+#[test]
 fn bidi_class_returns_the_class_of_a_code_point() {
-    assert_eq!(bidi_class(0x61), BIDI_L);
-    assert_eq!(bidi_class(0x31), BIDI_EN);
-    assert_eq!(bidi_class(0x2d), BIDI_ES);
-    assert_eq!(bidi_class(0x5d0), BIDI_R);
-    assert_eq!(bidi_class(0x627), BIDI_AL);
-    assert_eq!(bidi_class(0x660), BIDI_AN);
-    assert_eq!(bidi_class(0x300), BIDI_NSM);
-    assert_eq!(bidi_class(MAX_UNICODE), BIDI_BN);
-    assert_eq!(bidi_class(MAX_UNICODE + 1), BIDI_L);
+    assert_eq!(bidi_class(0x61), BidiClass::LeftToRight);
+    assert_eq!(bidi_class(0x31), BidiClass::EuropeanNumber);
+    assert_eq!(bidi_class(0x2d), BidiClass::EuropeanSeparator);
+    assert_eq!(bidi_class(0x5d0), BidiClass::RightToLeft);
+    assert_eq!(bidi_class(0x627), BidiClass::ArabicLetter);
+    assert_eq!(bidi_class(0x660), BidiClass::ArabicNumber);
+    assert_eq!(bidi_class(0x300), BidiClass::NonspacingMark);
+    assert_eq!(bidi_class(MAX_UNICODE), BidiClass::BoundaryNeutral);
+    assert_eq!(bidi_class(MAX_UNICODE + 1), BidiClass::LeftToRight);
 }
 
 #[test]
 fn joining_type_returns_the_type_of_a_code_point() {
-    assert_eq!(joining_type(0x61), JT_U);
-    assert_eq!(joining_type(0x640), JT_C);
-    assert_eq!(joining_type(0x200d), JT_C);
-    assert_eq!(joining_type(0x628), JT_D);
-    assert_eq!(joining_type(0xa872), JT_L);
-    assert_eq!(joining_type(0x627), JT_R);
-    assert_eq!(joining_type(0x64b), JT_T);
-    assert_eq!(joining_type(0x200c), JT_U);
-    assert_eq!(joining_type(MAX_UNICODE + 1), JT_U);
+    assert_eq!(joining_type(0x61), JoiningType::NonJoining);
+    assert_eq!(joining_type(0x640), JoiningType::JoinCausing);
+    assert_eq!(joining_type(0x200d), JoiningType::JoinCausing);
+    assert_eq!(joining_type(0x628), JoiningType::DualJoining);
+    assert_eq!(joining_type(0xa872), JoiningType::LeftJoining);
+    assert_eq!(joining_type(0x627), JoiningType::RightJoining);
+    assert_eq!(joining_type(0x64b), JoiningType::Transparent);
+    assert_eq!(joining_type(0x200c), JoiningType::NonJoining);
+    assert_eq!(joining_type(MAX_UNICODE + 1), JoiningType::NonJoining);
 }
 
 #[test]
-fn joining_type_table_is_sorted_and_names_the_five_listed_types() {
+fn joining_type_table_is_sorted_and_leaves_out_the_type_of_the_rest() {
     assert!(t::JOINING_TYPE.windows(2).all(|w| w[0].1 < w[1].0));
     assert!(
         t::JOINING_TYPE
             .iter()
-            .all(|r| r.0 <= r.1 && (JT_C..=JT_T).contains(&r.2))
+            .all(|r| r.0 <= r.1 && r.2 != JoiningType::NonJoining)
     );
 }
 
