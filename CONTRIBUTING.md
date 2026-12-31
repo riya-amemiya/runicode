@@ -39,7 +39,7 @@ request to `main`. [CI](docs/claude/ci.md) describes each workflow.
 ## Tests
 
 `src/tests.rs` holds the unit tests of the crate, `tests/grapheme_break_test.rs`
-compares `GB_TABLE` with the test file of Unicode, and `generate/src/tests.rs`
+compares `grapheme_joins` with the test file of Unicode, and `generate/src/tests.rs`
 tests the generator. Write characters outside ASCII as `\u{...}` escapes.
 
 [Unicode version](docs/architecture.md#unicode-version) lists the steps of an

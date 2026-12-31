@@ -1,6 +1,6 @@
 use crate::source::{aliases, code_point, code_points, loose, missing, rows};
-use crate::tables::{intern, ranges};
-use crate::write::{Output, hex, slice};
+use crate::tables::{age, intern, ranges};
+use crate::write::{Output, hex, slice, variant};
 
 #[test]
 fn rows_split_a_range_from_its_fields_and_drop_comments() {
@@ -102,13 +102,36 @@ fn hex_groups_the_digits_of_the_last_plane() {
 }
 
 #[test]
-fn output_writes_a_table_and_a_constant() {
+fn age_orders_the_versions_of_unicode_by_number() {
+    assert_eq!(age("5.2"), Ok((5, 2)));
+    assert!(age("5.2") < age("10.0"));
+    assert!(age("NA").is_err());
+}
+
+#[test]
+fn variant_joins_the_words_of_a_name_in_camel_case() {
+    assert_eq!(variant("Old_Italic"), "OldItalic");
+    assert_eq!(variant("SignWriting"), "SignWriting");
+    assert_eq!(variant("ASCII_Hex_Digit"), "AsciiHexDigit");
+    assert_eq!(variant("LVT"), "Lvt");
+    assert_eq!(variant("L"), "L");
+}
+
+#[test]
+fn output_writes_a_table() {
     let mut out = Output::new("use super::Kind;");
     out.table("T", "&[u32]", [slice([hex(1), hex(2)]), slice([])]);
-    out.gap();
-    out.constant("COUNT", "usize", 2);
     assert_eq!(
         out.finish(),
-        "use super::Kind;\n\npub static T: &[&[u32]] = &[\n&[0x1, 0x2],\n&[],\n];\n\npub const COUNT: usize = 2;\n"
+        "use super::Kind;\n\npub static T: &[&[u32]] = &[\n&[0x1, 0x2],\n&[],\n];\n"
     );
+}
+
+#[test]
+fn output_writes_an_enum_and_the_number_of_its_variants() {
+    let mut out = Output::new("");
+    out.enumeration("Kind", &["A".to_owned(), "B".to_owned()]);
+    let text = out.finish();
+    assert!(text.contains("pub enum Kind {\nA,\nB,\n}\n"));
+    assert!(text.contains("impl Kind {\npub const COUNT: usize = 2;\n}\n"));
 }

@@ -1,9 +1,9 @@
-use runicode::{GB_EXT_PICT, GB_EXTEND, GB_RI, GB_TABLE, GB_ZWJ, grapheme_break};
+use runicode::{GraphemeBreak, grapheme_break, grapheme_joins};
 
 const UNICODE_TESTS: &str = include_str!("GraphemeBreakTest.txt");
 
 struct Line {
-    classes: Vec<u8>,
+    classes: Vec<GraphemeBreak>,
     joined: Vec<bool>,
     rules: Vec<String>,
 }
@@ -36,28 +36,35 @@ fn lines() -> Vec<Line> {
         .collect()
 }
 
-fn follows_a_pictograph(before_joiner: &[u8]) -> bool {
+fn follows_a_pictograph(before_joiner: &[GraphemeBreak]) -> bool {
     before_joiner
         .iter()
         .rev()
-        .find(|class| **class != GB_EXTEND)
-        .is_some_and(|class| *class == GB_EXT_PICT)
+        .find(|class| **class != GraphemeBreak::Extend)
+        .is_some_and(|class| *class == GraphemeBreak::ExtendedPictographic)
 }
 
-fn ends_in_a_whole_flag(classes: &[u8]) -> bool {
+fn ends_in_a_whole_flag(classes: &[GraphemeBreak]) -> bool {
     classes
         .iter()
         .rev()
-        .take_while(|class| **class == GB_RI)
+        .take_while(|class| **class == GraphemeBreak::RegionalIndicator)
         .count()
         .is_multiple_of(2)
 }
 
-fn is_joined(before: &[u8], right: u8) -> bool {
+fn is_joined(before: &[GraphemeBreak], right: GraphemeBreak) -> bool {
     let (left, earlier) = before.split_last().unwrap();
-    GB_TABLE[usize::from(*left)] & (1 << right) != 0
-        && !(*left == GB_ZWJ && right == GB_EXT_PICT && !follows_a_pictograph(earlier))
-        && !(*left == GB_RI && right == GB_RI && ends_in_a_whole_flag(before))
+    grapheme_joins(*left, right)
+        && match (left, right) {
+            (GraphemeBreak::Zwj, GraphemeBreak::ExtendedPictographic) => {
+                follows_a_pictograph(earlier)
+            }
+            (GraphemeBreak::RegionalIndicator, GraphemeBreak::RegionalIndicator) => {
+                !ends_in_a_whole_flag(before)
+            }
+            _ => true,
+        }
 }
 
 #[test]
@@ -71,7 +78,7 @@ fn every_line_of_the_unicode_file_is_read() {
 }
 
 #[test]
-fn boundaries_of_the_unicode_file_follow_the_table() {
+fn boundaries_of_the_unicode_file_follow_grapheme_joins() {
     for (number, line) in lines().iter().enumerate() {
         for at in 1..line.classes.len() {
             if line.rules[at] != "9.3" {
@@ -87,7 +94,7 @@ fn boundaries_of_the_unicode_file_follow_the_table() {
 }
 
 #[test]
-fn table_leaves_out_the_indic_conjuncts_of_rule_gb9c() {
+fn grapheme_joins_leaves_out_the_indic_conjuncts_of_rule_gb9c() {
     for line in lines() {
         for at in 1..line.classes.len() {
             if line.rules[at] == "9.3" {
