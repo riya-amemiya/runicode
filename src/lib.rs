@@ -1,4 +1,4 @@
-//! Unicode 17.0.0 data: general categories, scripts and script extensions,
+//! Unicode 18.0.0 data: general categories, scripts and script extensions,
 //! binary properties, grapheme, sentence, and word breaks, ages, bidi classes,
 //! joining types, case folding, canonical decomposition and composition,
 //! Normalization Form C, and the IDNA mapping of UTS #46, with the property
