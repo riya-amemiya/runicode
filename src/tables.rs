@@ -4,266 +4,521 @@ use super::{
     SentenceBreak, WordBreak,
 };
 
+/// A value of the property `Script`. Each variant gives the name of its script in Unicode
+/// and the four-letter code.
+///
+/// The order is that of the versions of Unicode that added the scripts, after `Unknown`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[non_exhaustive]
 pub enum Script {
+    /// `Unknown`, `Zzzz`.
     Unknown,
+    /// `Arabic`, `Arab`.
     Arabic,
+    /// `Armenian`, `Armn`.
     Armenian,
+    /// `Bengali`, `Beng`.
     Bengali,
+    /// `Bopomofo`, `Bopo`.
     Bopomofo,
+    /// `Common`, `Zyyy`.
     Common,
+    /// `Coptic`, `Copt`.
     Coptic,
+    /// `Cyrillic`, `Cyrl`.
     Cyrillic,
+    /// `Devanagari`, `Deva`.
     Devanagari,
+    /// `Georgian`, `Geor`.
     Georgian,
+    /// `Greek`, `Grek`.
     Greek,
+    /// `Gujarati`, `Gujr`.
     Gujarati,
+    /// `Gurmukhi`, `Guru`.
     Gurmukhi,
+    /// `Han`, `Hani`.
     Han,
+    /// `Hangul`, `Hang`.
     Hangul,
+    /// `Hebrew`, `Hebr`.
     Hebrew,
+    /// `Hiragana`, `Hira`.
     Hiragana,
+    /// `Inherited`, `Zinh`.
     Inherited,
+    /// `Kannada`, `Knda`.
     Kannada,
+    /// `Katakana`, `Kana`.
     Katakana,
+    /// `Lao`, `Laoo`.
     Lao,
+    /// `Latin`, `Latn`.
     Latin,
+    /// `Malayalam`, `Mlym`.
     Malayalam,
+    /// `Oriya`, `Orya`.
     Oriya,
+    /// `Tamil`, `Taml`.
     Tamil,
+    /// `Telugu`, `Telu`.
     Telugu,
+    /// `Thai`.
     Thai,
+    /// `Tibetan`, `Tibt`.
     Tibetan,
+    /// `Braille`, `Brai`.
     Braille,
+    /// `Canadian_Aboriginal`, `Cans`.
     CanadianAboriginal,
+    /// `Cherokee`, `Cher`.
     Cherokee,
+    /// `Ethiopic`, `Ethi`.
     Ethiopic,
+    /// `Khmer`, `Khmr`.
     Khmer,
+    /// `Mongolian`, `Mong`.
     Mongolian,
+    /// `Myanmar`, `Mymr`.
     Myanmar,
+    /// `Ogham`, `Ogam`.
     Ogham,
+    /// `Runic`, `Runr`.
     Runic,
+    /// `Sinhala`, `Sinh`.
     Sinhala,
+    /// `Syriac`, `Syrc`.
     Syriac,
+    /// `Thaana`, `Thaa`.
     Thaana,
+    /// `Yi`, `Yiii`.
     Yi,
+    /// `Deseret`, `Dsrt`.
     Deseret,
+    /// `Gothic`, `Goth`.
     Gothic,
+    /// `Old_Italic`, `Ital`.
     OldItalic,
+    /// `Buhid`, `Buhd`.
     Buhid,
+    /// `Hanunoo`, `Hano`.
     Hanunoo,
+    /// `Tagalog`, `Tglg`.
     Tagalog,
+    /// `Tagbanwa`, `Tagb`.
     Tagbanwa,
+    /// `Cypriot`, `Cprt`.
     Cypriot,
+    /// `Limbu`, `Limb`.
     Limbu,
+    /// `Linear_B`, `Linb`.
     LinearB,
+    /// `Osmanya`, `Osma`.
     Osmanya,
+    /// `Shavian`, `Shaw`.
     Shavian,
+    /// `Tai_Le`, `Tale`.
     TaiLe,
+    /// `Ugaritic`, `Ugar`.
     Ugaritic,
+    /// `Buginese`, `Bugi`.
     Buginese,
+    /// `Glagolitic`, `Glag`.
     Glagolitic,
+    /// `Kharoshthi`, `Khar`.
     Kharoshthi,
+    /// `New_Tai_Lue`, `Talu`.
     NewTaiLue,
+    /// `Old_Persian`, `Xpeo`.
     OldPersian,
+    /// `Syloti_Nagri`, `Sylo`.
     SylotiNagri,
+    /// `Tifinagh`, `Tfng`.
     Tifinagh,
+    /// `Balinese`, `Bali`.
     Balinese,
+    /// `Cuneiform`, `Xsux`.
     Cuneiform,
+    /// `Nko`, `Nkoo`.
     Nko,
+    /// `Phags_Pa`, `Phag`.
     PhagsPa,
+    /// `Phoenician`, `Phnx`.
     Phoenician,
+    /// `Carian`, `Cari`.
     Carian,
+    /// `Cham`.
     Cham,
+    /// `Kayah_Li`, `Kali`.
     KayahLi,
+    /// `Lepcha`, `Lepc`.
     Lepcha,
+    /// `Lycian`, `Lyci`.
     Lycian,
+    /// `Lydian`, `Lydi`.
     Lydian,
+    /// `Ol_Chiki`, `Olck`.
     OlChiki,
+    /// `Rejang`, `Rjng`.
     Rejang,
+    /// `Saurashtra`, `Saur`.
     Saurashtra,
+    /// `Sundanese`, `Sund`.
     Sundanese,
+    /// `Vai`, `Vaii`.
     Vai,
+    /// `Avestan`, `Avst`.
     Avestan,
+    /// `Bamum`, `Bamu`.
     Bamum,
+    /// `Egyptian_Hieroglyphs`, `Egyp`.
     EgyptianHieroglyphs,
+    /// `Imperial_Aramaic`, `Armi`.
     ImperialAramaic,
+    /// `Inscriptional_Pahlavi`, `Phli`.
     InscriptionalPahlavi,
+    /// `Inscriptional_Parthian`, `Prti`.
     InscriptionalParthian,
+    /// `Javanese`, `Java`.
     Javanese,
+    /// `Kaithi`, `Kthi`.
     Kaithi,
+    /// `Lisu`.
     Lisu,
+    /// `Meetei_Mayek`, `Mtei`.
     MeeteiMayek,
+    /// `Old_South_Arabian`, `Sarb`.
     OldSouthArabian,
+    /// `Old_Turkic`, `Orkh`.
     OldTurkic,
+    /// `Samaritan`, `Samr`.
     Samaritan,
+    /// `Tai_Tham`, `Lana`.
     TaiTham,
+    /// `Tai_Viet`, `Tavt`.
     TaiViet,
+    /// `Batak`, `Batk`.
     Batak,
+    /// `Brahmi`, `Brah`.
     Brahmi,
+    /// `Mandaic`, `Mand`.
     Mandaic,
+    /// `Chakma`, `Cakm`.
     Chakma,
+    /// `Meroitic_Cursive`, `Merc`.
     MeroiticCursive,
+    /// `Meroitic_Hieroglyphs`, `Mero`.
     MeroiticHieroglyphs,
+    /// `Miao`, `Plrd`.
     Miao,
+    /// `Sharada`, `Shrd`.
     Sharada,
+    /// `Sora_Sompeng`, `Sora`.
     SoraSompeng,
+    /// `Takri`, `Takr`.
     Takri,
+    /// `Bassa_Vah`, `Bass`.
     BassaVah,
+    /// `Caucasian_Albanian`, `Aghb`.
     CaucasianAlbanian,
+    /// `Duployan`, `Dupl`.
     Duployan,
+    /// `Elbasan`, `Elba`.
     Elbasan,
+    /// `Grantha`, `Gran`.
     Grantha,
+    /// `Khojki`, `Khoj`.
     Khojki,
+    /// `Khudawadi`, `Sind`.
     Khudawadi,
+    /// `Linear_A`, `Lina`.
     LinearA,
+    /// `Mahajani`, `Mahj`.
     Mahajani,
+    /// `Manichaean`, `Mani`.
     Manichaean,
+    /// `Mende_Kikakui`, `Mend`.
     MendeKikakui,
+    /// `Modi`.
     Modi,
+    /// `Mro`, `Mroo`.
     Mro,
+    /// `Nabataean`, `Nbat`.
     Nabataean,
+    /// `Old_North_Arabian`, `Narb`.
     OldNorthArabian,
+    /// `Old_Permic`, `Perm`.
     OldPermic,
+    /// `Pahawh_Hmong`, `Hmng`.
     PahawhHmong,
+    /// `Palmyrene`, `Palm`.
     Palmyrene,
+    /// `Pau_Cin_Hau`, `Pauc`.
     PauCinHau,
+    /// `Psalter_Pahlavi`, `Phlp`.
     PsalterPahlavi,
+    /// `Siddham`, `Sidd`.
     Siddham,
+    /// `Tirhuta`, `Tirh`.
     Tirhuta,
+    /// `Warang_Citi`, `Wara`.
     WarangCiti,
+    /// `Ahom`.
     Ahom,
+    /// `Anatolian_Hieroglyphs`, `Hluw`.
     AnatolianHieroglyphs,
+    /// `Hatran`, `Hatr`.
     Hatran,
+    /// `Multani`, `Mult`.
     Multani,
+    /// `Old_Hungarian`, `Hung`.
     OldHungarian,
+    /// `SignWriting`, `Sgnw`.
     SignWriting,
+    /// `Adlam`, `Adlm`.
     Adlam,
+    /// `Bhaiksuki`, `Bhks`.
     Bhaiksuki,
+    /// `Marchen`, `Marc`.
     Marchen,
+    /// `Newa`.
     Newa,
+    /// `Osage`, `Osge`.
     Osage,
+    /// `Tangut`, `Tang`.
     Tangut,
+    /// `Masaram_Gondi`, `Gonm`.
     MasaramGondi,
+    /// `Nushu`, `Nshu`.
     Nushu,
+    /// `Soyombo`, `Soyo`.
     Soyombo,
+    /// `Zanabazar_Square`, `Zanb`.
     ZanabazarSquare,
+    /// `Dogra`, `Dogr`.
     Dogra,
+    /// `Gunjala_Gondi`, `Gong`.
     GunjalaGondi,
+    /// `Hanifi_Rohingya`, `Rohg`.
     HanifiRohingya,
+    /// `Makasar`, `Maka`.
     Makasar,
+    /// `Medefaidrin`, `Medf`.
     Medefaidrin,
+    /// `Old_Sogdian`, `Sogo`.
     OldSogdian,
+    /// `Sogdian`, `Sogd`.
     Sogdian,
+    /// `Elymaic`, `Elym`.
     Elymaic,
+    /// `Nandinagari`, `Nand`.
     Nandinagari,
+    /// `Nyiakeng_Puachue_Hmong`, `Hmnp`.
     NyiakengPuachueHmong,
+    /// `Wancho`, `Wcho`.
     Wancho,
+    /// `Chorasmian`, `Chrs`.
     Chorasmian,
+    /// `Dives_Akuru`, `Diak`.
     DivesAkuru,
+    /// `Khitan_Small_Script`, `Kits`.
     KhitanSmallScript,
+    /// `Yezidi`, `Yezi`.
     Yezidi,
+    /// `Cypro_Minoan`, `Cpmn`.
     CyproMinoan,
+    /// `Old_Uyghur`, `Ougr`.
     OldUyghur,
+    /// `Tangsa`, `Tnsa`.
     Tangsa,
+    /// `Toto`.
     Toto,
+    /// `Vithkuqi`, `Vith`.
     Vithkuqi,
+    /// `Kawi`.
     Kawi,
+    /// `Nag_Mundari`, `Nagm`.
     NagMundari,
+    /// `Garay`, `Gara`.
     Garay,
+    /// `Gurung_Khema`, `Gukh`.
     GurungKhema,
+    /// `Kirat_Rai`, `Krai`.
     KiratRai,
+    /// `Ol_Onal`, `Onao`.
     OlOnal,
+    /// `Sunuwar`, `Sunu`.
     Sunuwar,
+    /// `Todhri`, `Todr`.
     Todhri,
+    /// `Tulu_Tigalari`, `Tutg`.
     TuluTigalari,
+    /// `Beria_Erfe`, `Berf`.
     BeriaErfe,
+    /// `Sidetic`, `Sidt`.
     Sidetic,
+    /// `Tai_Yo`, `Tayo`.
     TaiYo,
+    /// `Tolong_Siki`, `Tols`.
     TolongSiki,
+    /// `Jurchen`, `Jurc`.
     Jurchen,
+    /// `Proto_Cuneiform`, `Pcun`.
     ProtoCuneiform,
+    /// `Seal`.
     Seal,
 }
 
 impl Script {
+    /// The number of variants, which grows with new versions of Unicode. A variant cast to
+    /// `usize` is below it.
     pub const COUNT: usize = 178;
 }
 
+/// A property that a code point has or does not have. Each variant gives the name of its
+/// property in Unicode and the short name.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[non_exhaustive]
 pub enum BinaryProperty {
+    /// A code point up to `U+007F`, a property of PCRE2.
     Ascii,
+    /// `ASCII_Hex_Digit`, `AHex`.
     AsciiHexDigit,
+    /// `Alphabetic`, `Alpha`.
     Alphabetic,
+    /// `Bidi_Control`, `Bidi_C`.
     BidiControl,
+    /// A mirrored glyph in `BidiMirroring.txt`, `Bidi_Mirrored` of PCRE2.
     BidiMirroringGlyph,
+    /// `Case_Ignorable`, `CI`.
     CaseIgnorable,
+    /// `Cased`.
     Cased,
+    /// `Changes_When_Casefolded`, `CWCF`.
     ChangesWhenCasefolded,
+    /// `Changes_When_Casemapped`, `CWCM`.
     ChangesWhenCasemapped,
+    /// `Changes_When_Lowercased`, `CWL`.
     ChangesWhenLowercased,
+    /// `Changes_When_Titlecased`, `CWT`.
     ChangesWhenTitlecased,
+    /// `Changes_When_Uppercased`, `CWU`.
     ChangesWhenUppercased,
+    /// `Dash`.
     Dash,
+    /// `Default_Ignorable_Code_Point`, `DI`.
     DefaultIgnorableCodePoint,
+    /// `Deprecated`, `Dep`.
     Deprecated,
+    /// `Diacritic`, `Dia`.
     Diacritic,
+    /// `Emoji`.
     Emoji,
+    /// `Emoji_Component`, `EComp`.
     EmojiComponent,
+    /// `Emoji_Modifier`, `EMod`.
     EmojiModifier,
+    /// `Emoji_Modifier_Base`, `EBase`.
     EmojiModifierBase,
+    /// `Emoji_Presentation`, `EPres`.
     EmojiPresentation,
+    /// `Extended_Pictographic`, `ExtPict`.
     ExtendedPictographic,
+    /// `Extender`, `Ext`.
     Extender,
+    /// `Grapheme_Base`, `Gr_Base`.
     GraphemeBase,
+    /// `Grapheme_Extend`, `Gr_Ext`.
     GraphemeExtend,
+    /// `Grapheme_Link`, `Gr_Link`.
     GraphemeLink,
+    /// `Hex_Digit`, `Hex`.
     HexDigit,
+    /// `IDS_Binary_Operator`, `IDSB`.
     IdsBinaryOperator,
+    /// `IDS_Trinary_Operator`, `IDST`.
     IdsTrinaryOperator,
+    /// `IDS_Unary_Operator`, `IDSU`.
     IdsUnaryOperator,
+    /// `ID_Compat_Math_Continue`.
     IdCompatMathContinue,
+    /// `ID_Compat_Math_Start`.
     IdCompatMathStart,
+    /// `ID_Continue`, `IDC`.
     IdContinue,
+    /// `ID_Start`, `IDS`.
     IdStart,
+    /// `Ideographic`, `Ideo`.
     Ideographic,
+    /// Any value of `Indic_Conjunct_Break` but `None`, `InCB` of PCRE2.
     IndicConjunctBreak,
+    /// `Join_Control`, `Join_C`.
     JoinControl,
+    /// `Logical_Order_Exception`, `LOE`.
     LogicalOrderException,
+    /// `Lowercase`, `Lower`.
     Lowercase,
+    /// `Math`.
     Math,
+    /// `Modifier_Combining_Mark`, `MCM`.
     ModifierCombiningMark,
+    /// `Noncharacter_Code_Point`, `NChar`.
     NoncharacterCodePoint,
+    /// `Pattern_Syntax`, `Pat_Syn`.
     PatternSyntax,
+    /// `Pattern_White_Space`, `Pat_WS`.
     PatternWhiteSpace,
+    /// `Prepended_Concatenation_Mark`, `PCM`.
     PrependedConcatenationMark,
+    /// `Quotation_Mark`, `QMark`.
     QuotationMark,
+    /// `Radical`.
     Radical,
+    /// `Regional_Indicator`, `RI`.
     RegionalIndicator,
+    /// `Sentence_Terminal`, `STerm`.
     SentenceTerminal,
+    /// `Soft_Dotted`, `SD`.
     SoftDotted,
+    /// `Terminal_Punctuation`, `Term`.
     TerminalPunctuation,
+    /// `Unified_Ideograph`, `UIdeo`.
     UnifiedIdeograph,
+    /// `Uppercase`, `Upper`.
     Uppercase,
+    /// `Variation_Selector`, `VS`.
     VariationSelector,
+    /// `White_Space`, `WSpace`.
     WhiteSpace,
+    /// `XID_Continue`, `XIDC`.
     XidContinue,
+    /// `XID_Start`, `XIDS`.
     XidStart,
+    /// `Bidi_Mirrored`, `Bidi_M`.
     BidiMirrored,
+    /// `Hyphen`.
     Hyphen,
+    /// `Other_Alphabetic`, `OAlpha`.
     OtherAlphabetic,
+    /// `Other_Default_Ignorable_Code_Point`, `ODI`.
     OtherDefaultIgnorableCodePoint,
+    /// `Other_Grapheme_Extend`, `OGr_Ext`.
     OtherGraphemeExtend,
+    /// `Other_ID_Continue`, `OIDC`.
     OtherIdContinue,
+    /// `Other_ID_Start`, `OIDS`.
     OtherIdStart,
+    /// `Other_Lowercase`, `OLower`.
     OtherLowercase,
+    /// `Other_Math`, `OMath`.
     OtherMath,
+    /// `Other_Uppercase`, `OUpper`.
     OtherUppercase,
 }
 
 impl BinaryProperty {
+    /// The number of variants, which grows with new versions of Unicode. A variant cast to
+    /// `usize` is below it.
     pub const COUNT: usize = 67;
 }
 
