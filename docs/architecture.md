@@ -149,9 +149,10 @@ of each row, so a lookup costs a binary search and no allocation.
 The tables that are searched with a binary search stay sorted:
 `GENERAL_CATEGORY`, `SCRIPT`, `SCRIPT_EXTENSIONS`, `GRAPHEME_BREAK`,
 `BIDI_CLASS`, `JOINING_TYPE`, and `CASE_FOLD_MAP` by code point, and
-`PROPERTY_NAMES` and the tables that end in `_NAMES` by the bytes of the name. `DECOMPOSITION` is sorted by code
-point and `COMPOSITION` by pair as well, which the tests check, although
-their lookups go through [hash slots](#the-slots-of-the-two-tables).
+`PROPERTY_NAMES` and the tables that end in `_NAMES` by the bytes of the name.
+`DECOMPOSITION` is sorted by code point and `COMPOSITION` by pair as well,
+which the tests check, although their lookups go through
+[hash slots](#the-slots-of-the-two-tables).
 
 `SCRIPT_EXTENSIONS` lists only the code points that have an extension list,
 and `script_extensions` returns an empty list for the others. List 0 of
@@ -517,7 +518,9 @@ out.
 
 `variant` turns a long name such as `Old_Italic` into the name of a variant,
 `OldItalic`. The rows name the variants, so a name that `src/values.rs` lacks
-is an error of the compiler and not a wrong value.
+is an error of the compiler and not a wrong value. The doc comment of each
+variant of `Script` and `BinaryProperty` gives the long and the short name of
+the alias files, and a variant without an alias ends the run with an error.
 
 The order of the variants is part of the API, because a caller may convert one
 to a number, as an index for example. The order of `Script` puts the scripts

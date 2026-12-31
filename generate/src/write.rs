@@ -16,21 +16,32 @@ impl Output {
         self.line("];");
     }
 
-    pub fn enumeration(&mut self, name: &str, variants: &[String]) {
+    pub fn enumeration(&mut self, name: &str, about: &str, variants: &[(String, String)]) {
         self.line("");
+        self.about(about);
         self.line("#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]");
         self.line("#[non_exhaustive]");
         self.line(&format!("pub enum {name} {{"));
-        self.list(variants.iter().cloned());
+        for (variant, about) in variants {
+            self.about(about);
+            self.line(&format!("{variant},"));
+        }
         self.line("}");
         self.line("");
         self.line(&format!("impl {name} {{"));
+        self.about("The number of variants, which grows with new versions of Unicode. A variant cast to\n`usize` is below it.");
         self.line(&format!("pub const COUNT: usize = {};", variants.len()));
         self.line("}");
     }
 
     pub fn finish(self) -> String {
         self.text
+    }
+
+    fn about(&mut self, text: &str) {
+        for line in text.lines() {
+            self.line(format!("/// {line}").trim_end());
+        }
     }
 
     fn list(&mut self, items: impl IntoIterator<Item = String>) {

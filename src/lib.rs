@@ -4,7 +4,40 @@
 //! Normalization Form C, and the IDNA mapping of UTS #46, with the property
 //! names of PCRE2 and of Unicode.
 //! The [`charset`] module holds sets of code point ranges built from them.
+//!
+//! ```
+//! use runicode::charset::CharSet;
+//! use runicode::{
+//!     GeneralCategory, Property, Script, general_category, lookup_property_name, nfc,
+//!     property_ranges,
+//! };
+//!
+//! assert_eq!(general_category(0x41), GeneralCategory::UppercaseLetter);
+//! assert_eq!(nfc("e\u{301}"), "\u{e9}");
+//!
+//! let property = lookup_property_name(b"greek").unwrap();
+//! assert_eq!(property, Property::Script(Script::Greek));
+//! let greek = CharSet::from_ranges(property_ranges(property));
+//! assert!(greek.ranges().contains(&(0x3a3, 0x3e1)));
+//! ```
+//!
+//! # Code points
+//!
+//! A code point is a `u32`, so a surrogate is one too, and every function
+//! takes any `u32`. A value above [`MAX_UNICODE`] has no property: a function
+//! returns `None`, `false`, or the default value that its documentation names.
+//!
+//! # Panics
+//!
+//! No function of this crate panics.
+//!
+//! # New versions of Unicode
+//!
+//! A new version of Unicode can add values to a property. The enums of such
+//! properties are non-exhaustive, and a new variant goes to the end of its
+//! enum. [`GeneralCategory`], [`CategoryGroup`], and [`Idna`] are exhaustive.
 
+/// Sets of code point ranges, with case closure.
 pub mod charset;
 mod tables;
 #[cfg(test)]
@@ -18,6 +51,7 @@ pub use values::{
     SentenceBreak, WordBreak,
 };
 
+/// The last code point, `U+10FFFF`.
 pub const MAX_UNICODE: u32 = 0x10_ffff;
 
 fn lookup<T: Copy>(table: &[(u32, u32, T)], c: u32) -> Option<T> {
@@ -28,16 +62,36 @@ fn lookup<T: Copy>(table: &[(u32, u32, T)], c: u32) -> Option<T> {
     }
 }
 
+/// Returns the general category of a code point.
+///
+/// It is [`GeneralCategory::Unassigned`] above [`MAX_UNICODE`].
 #[must_use]
 pub fn general_category(c: u32) -> GeneralCategory {
     lookup(t::GENERAL_CATEGORY, c).unwrap_or(GeneralCategory::Unassigned)
 }
 
+/// Returns the script of a code point, its value of the property `Script`.
+///
+/// It is [`Script::Unknown`] for an unassigned, private-use, or surrogate code
+/// point, and above [`MAX_UNICODE`].
 #[must_use]
 pub fn script(c: u32) -> Script {
     lookup(t::SCRIPT, c).unwrap_or(Script::Unknown)
 }
 
+/// Returns the scripts that use a code point, its value of the property
+/// `Script_Extensions`, when `ScriptExtensions.txt` lists it.
+///
+/// The slice is empty for any other code point, whose only script is that of
+/// [`script`].
+///
+/// ```
+/// use runicode::{Script, script, script_extensions};
+///
+/// assert_eq!(script(0x30fc), Script::Common);
+/// assert_eq!(script_extensions(0x30fc), [Script::Hiragana, Script::Katakana]);
+/// assert_eq!(script_extensions(0x61), []);
+/// ```
 #[must_use]
 pub fn script_extensions(c: u32) -> &'static [Script] {
     match lookup(t::SCRIPT_EXTENSIONS, c) {
@@ -46,11 +100,36 @@ pub fn script_extensions(c: u32) -> &'static [Script] {
     }
 }
 
+/// Returns the value of the property `Grapheme_Cluster_Break` of a code point, or
+/// [`GraphemeBreak::ExtendedPictographic`] when the code point has the property
+/// `Extended_Pictographic`.
+///
+/// It is [`GraphemeBreak::Other`] above [`MAX_UNICODE`].
 #[must_use]
 pub fn grapheme_break(c: u32) -> GraphemeBreak {
     lookup(t::GRAPHEME_BREAK, c).unwrap_or(GraphemeBreak::Other)
 }
 
+/// Returns whether no boundary of a grapheme cluster falls between two
+/// neighbors with these values, by the rules of
+/// [UAX #29](https://www.unicode.org/reports/tr29/) for extended grapheme
+/// clusters without the one that joins Indic conjuncts.
+///
+/// Two of the pairs that join also depend on the text before them, which the
+/// caller checks:
+///
+/// - [`GraphemeBreak::Zwj`] and [`GraphemeBreak::ExtendedPictographic`] join only
+///   when the text before the joiner ends in an `Extended_Pictographic` character
+///   with any number of [`GraphemeBreak::Extend`] after it.
+/// - Two [`GraphemeBreak::RegionalIndicator`] join only when the run of them that
+///   ends at the left one has an odd length.
+///
+/// ```
+/// use runicode::{grapheme_break, grapheme_joins};
+///
+/// assert!(grapheme_joins(grapheme_break(0x65), grapheme_break(0x301)));
+/// assert!(!grapheme_joins(grapheme_break(0x65), grapheme_break(0x66)));
+/// ```
 #[must_use]
 pub fn grapheme_joins(left: GraphemeBreak, right: GraphemeBreak) -> bool {
     JOINED_AFTER[left as usize] & (1 << right as u32) != 0
@@ -109,11 +188,18 @@ const fn joins(left: GraphemeBreak, right: GraphemeBreak) -> bool {
     }
 }
 
+/// Returns the value of the property `Bidi_Class` of a code point, with the
+/// default that Unicode gives to an unassigned one.
+///
+/// It is [`BidiClass::LeftToRight`] above [`MAX_UNICODE`].
 #[must_use]
 pub fn bidi_class(c: u32) -> BidiClass {
     lookup(t::BIDI_CLASS, c).unwrap_or(BidiClass::LeftToRight)
 }
 
+/// Returns the value of the property `Joining_Type` of a code point.
+///
+/// It is [`JoiningType::NonJoining`] above [`MAX_UNICODE`].
 #[must_use]
 pub fn joining_type(c: u32) -> JoiningType {
     lookup(t::JOINING_TYPE, c).unwrap_or(JoiningType::NonJoining)
@@ -125,6 +211,18 @@ const IDNA_DISALLOWED: u16 = 2;
 const IDNA_DEVIATION: u16 = 3;
 const IDNA_MAPPED: u16 = 4;
 
+/// Returns the status of a code point in the mapping table of
+/// [UTS #46](https://www.unicode.org/reports/tr46/), with the code points it
+/// maps to.
+///
+/// It is [`Idna::Disallowed`] above [`MAX_UNICODE`].
+///
+/// ```
+/// use runicode::{Idna, idna};
+///
+/// assert_eq!(idna(0x41), Idna::Mapped(&[0x61]));
+/// assert_eq!(idna(0x61), Idna::Valid);
+/// ```
 #[must_use]
 pub fn idna(c: u32) -> Idna {
     match idna_value(c) {
@@ -160,6 +258,8 @@ const T_COUNT: u32 = 28;
 const N_COUNT: u32 = V_COUNT * T_COUNT;
 const S_COUNT: u32 = L_COUNT * N_COUNT;
 
+/// The full canonical decomposition of a code point, which [`decompose`]
+/// returns.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Decomposition {
     parts: [u32; 4],
@@ -167,12 +267,22 @@ pub struct Decomposition {
 }
 
 impl Decomposition {
+    /// The code points of the decomposition, one to four, in canonical order.
     #[must_use]
     pub fn as_slice(&self) -> &[u32] {
         &self.parts[..usize::from(self.len)]
     }
 }
 
+/// Returns the full canonical decomposition of a code point, Hangul syllables
+/// included, or `None` for a code point that has none.
+///
+/// ```
+/// use runicode::decompose;
+///
+/// assert_eq!(decompose(0xe9).unwrap().as_slice(), [0x65, 0x301]);
+/// assert_eq!(decompose(0x65), None);
+/// ```
 #[must_use]
 pub fn decompose(c: u32) -> Option<Decomposition> {
     let s = c.wrapping_sub(S_BASE);
@@ -228,6 +338,15 @@ const fn decomposition_slot(c: u32) -> usize {
     c.wrapping_mul(0x9e37_79b1) as usize >> 20
 }
 
+/// Returns the primary composite of two code points, Hangul syllables included,
+/// or `None` for a pair that has none.
+///
+/// ```
+/// use runicode::compose;
+///
+/// assert_eq!(compose(0x65, 0x301), Some(0xe9));
+/// assert_eq!(compose(0x65, 0x65), None);
+/// ```
 #[must_use]
 pub fn compose(a: u32, b: u32) -> Option<u32> {
     let l = a.wrapping_sub(L_BASE);
@@ -272,6 +391,8 @@ const fn composition_slot(a: u32, b: u32) -> usize {
     (a.wrapping_mul(0x9e37_79b1) ^ b.wrapping_mul(0x85eb_ca6b)) as usize >> 21
 }
 
+/// Returns the Normalization Form C of a string, as
+/// [UAX #15](https://www.unicode.org/reports/tr15/) defines it.
 #[must_use]
 pub fn nfc(s: &str) -> String {
     let mut text = Composer {
@@ -301,6 +422,7 @@ pub fn nfc(s: &str) -> String {
     text.out
 }
 
+/// Returns whether a string is in Normalization Form C.
 #[must_use]
 pub fn is_nfc(s: &str) -> bool {
     s.chars()
@@ -323,6 +445,7 @@ fn nfc_class(c: u32) -> u8 {
 
 const VIRAMA: u8 = 9;
 
+/// Returns whether the canonical combining class of a code point is 9, Virama.
 #[must_use]
 pub fn is_virama(c: u32) -> bool {
     nfc_class(c) == VIRAMA
@@ -404,6 +527,16 @@ impl Composer {
     }
 }
 
+/// Returns the code points that are equal under simple case folding, in ascending
+/// order and with the given one among them, or `None` for a code point that is
+/// equal only to itself.
+///
+/// ```
+/// use runicode::case_set;
+///
+/// assert_eq!(case_set(0x6b), Some([0x4b, 0x6b, 0x212a].as_slice()));
+/// assert_eq!(case_set(0x31), None);
+/// ```
 #[must_use]
 pub fn case_set(c: u32) -> Option<&'static [u32]> {
     let map = t::CASE_FOLD_MAP;
@@ -425,6 +558,9 @@ fn case_set_by_id(id: u16) -> &'static [u32] {
     t::CASE_FOLD_SETS[usize::from(id)]
 }
 
+/// Returns whether PCRE2 matches a code point with `\w` when it uses Unicode
+/// properties: a letter, a number, a nonspacing mark, or a connector
+/// punctuation.
 #[must_use]
 pub fn is_word_ucp(c: u32) -> bool {
     is_word_category(general_category(c))
@@ -445,11 +581,47 @@ fn is_word_category(category: GeneralCategory) -> bool {
         )
 }
 
+/// Returns the property that PCRE2 gives to a name in `\p{..}`: a general
+/// category or a group of them, a script, a bidi class, a binary property, or a
+/// name that only PCRE2 has, such as `any`, `l&`, and `xwd`.
+///
+/// The name is in lowercase and has no spaces, hyphens, or underscores. Any
+/// other name gives `None`. A script name gives [`Property::Script`], and
+/// `bidimirrored` gives [`BinaryProperty::BidiMirroringGlyph`], as in PCRE2.
+///
+/// ```
+/// use runicode::{BinaryProperty, Property, lookup_property_name};
+///
+/// let property = lookup_property_name(b"whitespace");
+/// assert_eq!(property, Some(Property::Binary(BinaryProperty::WhiteSpace)));
+/// assert_eq!(lookup_property_name(b"White_Space"), None);
+/// ```
 #[must_use]
 pub fn lookup_property_name(name: &[u8]) -> Option<Property> {
     named(t::PROPERTY_NAMES, name)
 }
 
+/// Returns the property that a property of Unicode and one of its values stand
+/// for, with every alias that Unicode gives to either.
+///
+/// The properties are `Age`, `General_Category`, `Grapheme_Cluster_Break`,
+/// `Script`, `Script_Extensions`, `Sentence_Break`, and `Word_Break`. Both names
+/// are in lowercase and have no spaces, hyphens, or underscores. Any other name
+/// gives `None`, and so do the value `Other` of the three breaks and the value
+/// `NA` of `Age`.
+///
+/// ```
+/// use runicode::{Age, GeneralCategory, Property, lookup_property_value};
+///
+/// assert_eq!(
+///     lookup_property_value(b"gc", b"decimalnumber"),
+///     Some(Property::GeneralCategory(GeneralCategory::DecimalNumber))
+/// );
+/// assert_eq!(
+///     lookup_property_value(b"age", b"6.0"),
+///     Some(Property::Age(Age { major: 6, minor: 0 }))
+/// );
+/// ```
 #[must_use]
 pub fn lookup_property_value(property: &[u8], value: &[u8]) -> Option<Property> {
     match property {
@@ -464,6 +636,12 @@ pub fn lookup_property_value(property: &[u8], value: &[u8]) -> Option<Property> 
     }
 }
 
+/// Returns the binary property with a name of Unicode, or
+/// [`BinaryProperty::Ascii`] for `ascii`.
+///
+/// The name is in lowercase and has no spaces, hyphens, or underscores. Any
+/// other name gives `None`. `bidimirrored` gives
+/// [`BinaryProperty::BidiMirrored`], the property of Unicode.
 #[must_use]
 pub fn lookup_binary_property(name: &[u8]) -> Option<BinaryProperty> {
     named(t::BINARY_PROPERTY_NAMES, name)
@@ -528,11 +706,14 @@ fn vspace_ranges() -> Vec<(u32, u32)> {
     vec![(0x0a, 0x0d), (0x85, 0x85), (0x2028, 0x2029)]
 }
 
+/// Returns the ranges of the horizontal white space that PCRE2 matches with
+/// `\h`.
 #[must_use]
 pub fn hspace() -> Vec<(u32, u32)> {
     hspace_ranges()
 }
 
+/// Returns the ranges of the vertical white space that PCRE2 matches with `\v`.
 #[must_use]
 pub fn vspace() -> Vec<(u32, u32)> {
     vspace_ranges()
@@ -547,6 +728,11 @@ fn merge(mut v: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
     out
 }
 
+/// Returns the code points with a property as ranges, each from its first to its
+/// last code point.
+///
+/// The ranges are in ascending order, and at least one code point lies between
+/// two of them.
 #[must_use]
 pub fn property_ranges(property: Property) -> Vec<(u32, u32)> {
     match property {
@@ -650,6 +836,15 @@ fn subtract_points(v: Vec<(u32, u32)>, remove: &[(u32, u32)]) -> Vec<(u32, u32)>
     merge(out)
 }
 
+/// Returns the zero of the ten decimal digits that a code point belongs to, or
+/// `None` for a code point that is no decimal digit.
+///
+/// ```
+/// use runicode::digit_set_zero;
+///
+/// assert_eq!(digit_set_zero(0x37), Some(0x30));
+/// assert_eq!(digit_set_zero(0x667), Some(0x660));
+/// ```
 #[must_use]
 pub fn digit_set_zero(c: u32) -> Option<u32> {
     let table = t::GENERAL_CATEGORY;

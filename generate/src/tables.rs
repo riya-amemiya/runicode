@@ -107,6 +107,16 @@ const PROPERTIES_WITHOUT_A_PCRE2_NAME: [&str; 10] = [
     "Other_Uppercase",
 ];
 
+const SCRIPT_ABOUT: &str = "\
+A value of the property `Script`. Each variant gives the name of its script in Unicode
+and the four-letter code.
+
+The order is that of the versions of Unicode that added the scripts, after `Unknown`.";
+
+const BINARY_PROPERTY_ABOUT: &str = "\
+A property that a code point has or does not have. Each variant gives the name of its
+property in Unicode and the short name.";
+
 const OTHER_NAMES: [(&str, &str); 8] = [
     ("any", "Any"),
     ("l&", "CasedLetter"),
@@ -136,19 +146,11 @@ pub fn generate(source: &Source) -> Result<String> {
     let mut out = Output::new(
         "use super::values::age;\nuse super::{Age, BidiClass, CategoryGroup, GeneralCategory, GraphemeBreak, JoiningType, Property, SentenceBreak, WordBreak};",
     );
-    out.enumeration(
-        "Script",
-        &scripts
-            .names
-            .iter()
-            .map(|name| variant(name))
-            .collect::<Vec<_>>(),
-    );
+    out.enumeration("Script", SCRIPT_ABOUT, &scripts.variants(source)?);
     out.enumeration(
         "BinaryProperty",
-        &binary_properties()
-            .map(|name| variant(property_name(name)))
-            .collect::<Vec<_>>(),
+        BINARY_PROPERTY_ABOUT,
+        &binary_variants(source)?,
     );
     out.table(
         "GENERAL_CATEGORY",
@@ -289,6 +291,22 @@ impl Scripts {
             row.fill(&mut values, position(&names, row.field(0)?)?);
         }
         Ok(Scripts { names, values })
+    }
+
+    fn variants(&self, source: &Source) -> Result<Vec<(String, String)>> {
+        let values = source.read("ucd/PropertyValueAliases.txt")?;
+        let values: HashMap<&str, &str> = aliases(&values)
+            .iter()
+            .filter(|a| a[0] == "sc")
+            .map(|a| (a[2], a[1]))
+            .collect();
+        self.names
+            .iter()
+            .map(|name| match values.get(name.as_str()) {
+                Some(short) => Ok((variant(name), both_names(name, short))),
+                None => Err(format!("{name}: a script without a code")),
+            })
+            .collect()
     }
 
     fn write(&self, source: &Source, out: &mut Output) -> Result<()> {
@@ -650,6 +668,37 @@ fn binary_properties() -> impl Iterator<Item = &'static str> {
     PROPERTIES
         .into_iter()
         .chain(PROPERTIES_WITHOUT_A_PCRE2_NAME)
+}
+
+fn binary_variants(source: &Source) -> Result<Vec<(String, String)>> {
+    let text = source.read("ucd/PropertyAliases.txt")?;
+    let short: HashMap<&str, &str> = aliases(&text).iter().map(|a| (a[1], a[0])).collect();
+    binary_properties()
+        .map(|name| {
+            let about = match name {
+                ASCII => "A code point up to `U+007F`, a property of PCRE2.".to_owned(),
+                BIDI_MIRRORING_GLYPH => {
+                    "A mirrored glyph in `BidiMirroring.txt`, `Bidi_Mirrored` of PCRE2.".to_owned()
+                }
+                CONJUNCT_BREAK => {
+                    "Any value of `Indic_Conjunct_Break` but `None`, `InCB` of PCRE2.".to_owned()
+                }
+                _ => match short.get(name) {
+                    Some(short) => both_names(name, short),
+                    None => return Err(format!("{name}: a property without an alias")),
+                },
+            };
+            Ok((variant(property_name(name)), about))
+        })
+        .collect()
+}
+
+fn both_names(long: &str, short: &str) -> String {
+    if long == short {
+        format!("`{long}`.")
+    } else {
+        format!("`{long}`, `{short}`.")
+    }
 }
 
 fn property_name(name: &str) -> &str {
