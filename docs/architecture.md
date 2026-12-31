@@ -1,6 +1,6 @@
 # Unicode data
 
-`runicode` holds the Unicode 17.0.0 data of every code point: general
+`runicode` holds the Unicode 18.0.0 data of every code point: general
 categories, scripts and script extensions, binary properties, grapheme
 breaks, bidi classes, joining types, case folding, the canonical
 decompositions and compositions, and the IDNA mapping of UTS #46, with the
@@ -116,35 +116,35 @@ of each row, so a lookup costs a binary search and no allocation.
 
 | Table                    | Row                           | Rows  | Read by                                         |
 | ------------------------ | ----------------------------- | ----- | ----------------------------------------------- |
-| `GENERAL_CATEGORY`       | `(u32, u32, GeneralCategory)` | 4144  | `general_category`, `property_ranges`, `digit_set_zero` |
-| `SCRIPT`                 | `(u32, u32, Script)`          | 1717  | `script`, `property_ranges`                     |
-| `SCRIPT_EXTENSIONS`      | `(u32, u32, u16)`             | 176   | `script_extensions`, `property_ranges`          |
-| `SCRIPT_EXTENSION_LISTS` | `&[Script]`                   | 119   | The `u16` of a `SCRIPT_EXTENSIONS` row indexes it |
-| `GRAPHEME_BREAK`         | `(u32, u32, GraphemeBreak)`   | 2041  | `grapheme_break`                                |
-| `BIDI_CLASS`             | `(u32, u32, BidiClass)`       | 1267  | `bidi_class`, `property_ranges`                 |
+| `GENERAL_CATEGORY`       | `(u32, u32, GeneralCategory)` | 4202  | `general_category`, `property_ranges`, `digit_set_zero` |
+| `SCRIPT`                 | `(u32, u32, Script)`          | 1732  | `script`, `property_ranges`                     |
+| `SCRIPT_EXTENSIONS`      | `(u32, u32, u16)`             | 179   | `script_extensions`, `property_ranges`          |
+| `SCRIPT_EXTENSION_LISTS` | `&[Script]`                   | 121   | The `u16` of a `SCRIPT_EXTENSIONS` row indexes it |
+| `GRAPHEME_BREAK`         | `(u32, u32, GraphemeBreak)`   | 2053  | `grapheme_break`                                |
+| `BIDI_CLASS`             | `(u32, u32, BidiClass)`       | 1272  | `bidi_class`, `property_ranges`                 |
 | `BINARY_PROPERTIES`      | `&[(u32, u32)]`, one property | 67    | `property_ranges`, a `BinaryProperty` indexes it |
-| `SENTENCE_BREAK`         | `(u32, u32, SentenceBreak)`   | 2495  | `property_ranges`                               |
-| `WORD_BREAK`             | `(u32, u32, WordBreak)`       | 1100  | `property_ranges`                               |
-| `AGE`                    | `(u32, u32, Age)`             | 1788  | `property_ranges`                               |
-| `CASE_FOLD_MAP`          | `(u32, u16)`                  | 2994  | `case_set`, `case_map_range`                    |
-| `CASE_FOLD_SETS`         | `&[u32]`, one set of cases    | 1482  | `case_set`, `case_set_by_id`                    |
-| `PROPERTY_NAMES`         | `(&str, Property)`            | 518   | `lookup_property_name`, `lookup_property_value` for scripts |
+| `SENTENCE_BREAK`         | `(u32, u32, SentenceBreak)`   | 2549  | `property_ranges`                               |
+| `WORD_BREAK`             | `(u32, u32, WordBreak)`       | 1114  | `property_ranges`                               |
+| `AGE`                    | `(u32, u32, Age)`             | 1839  | `property_ranges`                               |
+| `CASE_FOLD_MAP`          | `(u32, u16)`                  | 3035  | `case_set`, `case_map_range`                    |
+| `CASE_FOLD_SETS`         | `&[u32]`, one set of cases    | 1502  | `case_set`, `case_set_by_id`                    |
+| `PROPERTY_NAMES`         | `(&str, Property)`            | 523   | `lookup_property_name`, `lookup_property_value` for scripts |
 | `GENERAL_CATEGORY_NAMES` | `(&str, Property)`            | 80    | `lookup_property_value`                         |
 | `GRAPHEME_BREAK_NAMES`   | `(&str, Property)`            | 18    | `lookup_property_value`                         |
 | `SENTENCE_BREAK_NAMES`   | `(&str, Property)`            | 25    | `lookup_property_value`                         |
 | `WORD_BREAK_NAMES`       | `(&str, Property)`            | 31    | `lookup_property_value`                         |
-| `AGE_NAMES`              | `(&str, Property)`            | 56    | `lookup_property_value`                         |
+| `AGE_NAMES`              | `(&str, Property)`            | 58    | `lookup_property_value`                         |
 | `BINARY_PROPERTY_NAMES`  | `(&str, BinaryProperty)`      | 122   | `lookup_binary_property`                        |
 | `DECOMPOSITION`          | `(u32, u16, u8)`              | 2081  | `decompose`, `nfc`                              |
 | `DECOMPOSITION_PARTS`    | `u32`, one code point         | 3450  | The `u16` and the `u8` of a `DECOMPOSITION` row give the start and the length of its parts |
 | `COMPOSITION`            | `(u32, u32, u32)`             | 961   | `compose`, `nfc`                                |
 | `NFC_CLASS_INDEX`        | `u8`, one block of 256 code points | 763 | `nfc`, `is_nfc`, and `is_virama`, the `u8` indexes `NFC_CLASS_BLOCKS` |
 | `NFC_CLASS_BLOCKS`       | `[u8; 256]`, one byte for each code point | 84 | `nfc`, `is_nfc`, `is_virama`          |
-| `JOINING_TYPE`           | `(u32, u32, JoiningType)`     | 529   | `joining_type`                                  |
+| `JOINING_TYPE`           | `(u32, u32, JoiningType)`     | 533   | `joining_type`                                  |
 | `IDNA_INDEX`             | `u8`, one block of 256 code points | 3586 | `idna`, the `u8` indexes `IDNA_BLOCKS`        |
-| `IDNA_BLOCKS`            | `[u16; 256]`, one value for each code point | 156 | `idna`                                 |
-| `IDNA_MAPPING_START`     | `u16`, the start of one mapping | 3947 | `idna`, the `u16` indexes `IDNA_MAPPING`       |
-| `IDNA_MAPPING`           | `u32`, one code point         | 5492  | `idna`                                          |
+| `IDNA_BLOCKS`            | `[u16; 256]`, one value for each code point | 159 | `idna`                                 |
+| `IDNA_MAPPING_START`     | `u16`, the start of one mapping | 4008 | `idna`, the `u16` indexes `IDNA_MAPPING`       |
+| `IDNA_MAPPING`           | `u32`, one code point         | 5557  | `idna`                                          |
 
 The tables that are searched with a binary search stay sorted:
 `GENERAL_CATEGORY`, `SCRIPT`, `SCRIPT_EXTENSIONS`, `GRAPHEME_BREAK`,
@@ -189,7 +189,7 @@ to binary properties from `BINARY_PROPERTY_NAMES`.
 
 | `Property`                                  | Names in `PROPERTY_NAMES`             | Ranges                                      |
 | ------------------------------------------- | ------------------------------------- | ------------------------------------------- |
-| `Script`                                    | 344 script names and codes            | The `SCRIPT` rows of the script             |
+| `Script`                                    | 349 script names and codes            | The `SCRIPT` rows of the script             |
 | `ScriptExtensions`                          | None, the caller picks it             | The `SCRIPT` rows of the script and the `SCRIPT_EXTENSIONS` rows whose list holds it |
 | `GeneralCategory`                           | 30 two-letter categories              | The `GENERAL_CATEGORY` rows of the category |
 | `CategoryGroup`                             | 7 one-letter groups                   | The rows whose category is in the group     |
@@ -288,7 +288,7 @@ of them that ends at the left one has an odd length. Rule GB9c, which joins
 the consonants of an Indic conjunct, needs the Indic_Conjunct_Break values,
 which the crate does not hold, so `grapheme_joins` leaves it out.
 
-`tests/grapheme_break_test.rs` reads the 766 lines of
+`tests/grapheme_break_test.rs` reads the 853 lines of
 `tests/GraphemeBreakTest.txt`. It adds the two checks of a caller to
 `grapheme_joins` and compares every boundary with the file, and it lists the
 boundaries of GB9c, rule 9.3 in the file, apart: the file joins them and
@@ -299,7 +299,7 @@ boundaries of GB9c, rule 9.3 in the file, apart: the file joins them and
 `decompose` returns the full canonical decomposition of a code point, the
 mapping of `UnicodeData.txt` applied again to each part until no part has
 one, or `None` for a code point without a mapping. Its `Decomposition` holds
-up to four code points, the longest full decomposition in Unicode 17.0.0,
+up to four code points, the longest full decomposition in Unicode 18.0.0,
 and `as_slice` returns them. A Hangul syllable, from `0xAC00` to `0xD7A3`,
 is split into its two or three jamo by arithmetic, and every other code
 point is looked up in `DECOMPOSITION`, which lists each code point with a
@@ -349,7 +349,7 @@ pair, which `compose` passes on for a pair that is not Hangul.
 ## Normalization Form C
 
 `nfc` returns Normalization Form C of a string, as UAX #15 defines it, with
-the data of Unicode 17.0.0. It walks the code points once and writes into a
+the data of Unicode 18.0.0. It walks the code points once and writes into a
 `String` whose capacity starts at the length of the input.
 
 `NFC_CLASS_INDEX` and `NFC_CLASS_BLOCKS` give every code point one byte,
@@ -437,13 +437,13 @@ These lookups are what a caller needs to write an international domain name
 in ASCII, together with `nfc`.
 
 `idna` returns the status of a code point in the IDNA mapping table of UTS
-#46 for Unicode 17.0.0 as an `Idna`: `Valid`, `Ignored`, `Disallowed`,
+#46 for Unicode 18.0.0 as an `Idna`: `Valid`, `Ignored`, `Disallowed`,
 `Deviation`, or `Mapped` with the code points that the code point maps to.
 `IDNA_INDEX` gives each block of 256 code points up to `0xE01FF` the index
 of its 256 values in `IDNA_BLOCKS`, which stores equal blocks once, and a
 code point past the last block is `Disallowed`. A value from 0 to 3 is a
 status, and a value of 4 or more is 4 plus the number of a mapping.
-`IDNA_MAPPING_START` gives the start of each of the 3946 mappings in
+`IDNA_MAPPING_START` gives the start of each of the 4007 mappings in
 `IDNA_MAPPING` and ends with the length of that table, so `idna` returns a
 mapping as a slice of the table without an allocation.
 `every_idna_mapping_is_a_slice_of_the_mapping_table` checks that the
@@ -471,7 +471,7 @@ library, and runs `curl` and `rustfmt` as commands.
 
 ```mermaid
 flowchart LR
-    web["www.unicode.org/Public/17.0.0"] -- curl --> cache["target/ucd/17.0.0"]
+    web["www.unicode.org/Public/18.0.0"] -- curl --> cache["target/ucd/18.0.0"]
     cache --> source["source: rows, missing, aliases"]
     source --> rules["tables: one value for each code point"]
     rules --> text["write: Output"]

@@ -445,11 +445,13 @@ fn property_ranges_of_an_age_hold_the_code_points_of_every_older_version() {
             .any(|&(first, last)| (first..=last).contains(&c))
     };
     assert!(assigned_in(b"1.1", 0x61));
-    assert!(assigned_in(b"v170", 0x61));
+    assert!(assigned_in(b"v180", 0x61));
     assert!(!assigned_in(b"2.0", 0x20ac));
     assert!(assigned_in(b"2.1", 0x20ac));
     assert!(assigned_in(b"3.0", 0x20ac));
-    assert!(!assigned_in(b"v170", 0x0378));
+    assert!(!assigned_in(b"17.0", 0x0558));
+    assert!(assigned_in(b"18.0", 0x0558));
+    assert!(!assigned_in(b"v180", 0x0378));
 }
 
 #[test]

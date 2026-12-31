@@ -70,7 +70,7 @@ fn is_joined(before: &[GraphemeBreak], right: GraphemeBreak) -> bool {
 #[test]
 fn every_line_of_the_unicode_file_is_read() {
     let lines = lines();
-    assert_eq!(lines.len(), 766);
+    assert_eq!(lines.len(), 853);
     for line in lines {
         assert_eq!(line.joined.len(), line.classes.len() + 1);
         assert_eq!(line.rules.len(), line.classes.len() + 1);
