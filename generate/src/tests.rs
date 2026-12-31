@@ -1,5 +1,5 @@
 use crate::source::{aliases, code_point, code_points, loose, missing, rows};
-use crate::tables::{age, intern, ranges};
+use crate::tables::{NameTable, age, intern, ranges};
 use crate::write::{Output, hex, slice, variant};
 
 #[test]
@@ -106,6 +106,26 @@ fn age_orders_the_versions_of_unicode_by_number() {
     assert_eq!(age("5.2"), Ok((5, 2)));
     assert!(age("5.2") < age("10.0"));
     assert!(age("NA").is_err());
+}
+
+#[test]
+fn name_table_refuses_a_name_of_two_values() {
+    let mut names = NameTable::default();
+    assert_eq!(names.add("White_Space", "WhiteSpace"), Ok(()));
+    assert_eq!(names.add("whitespace", "WhiteSpace"), Ok(()));
+    assert!(names.add("White-Space", "Space").is_err());
+}
+
+#[test]
+fn name_table_writes_its_names_in_order() {
+    let mut names = NameTable::default();
+    names.add("Lu", "B").unwrap();
+    names.add("Ll", "A").unwrap();
+    let mut out = Output::new("");
+    names.write("T", "Kind", &mut out);
+    assert!(out.finish().contains(
+        "pub static T: &[(&str, Kind)] = &[\n(\"ll\", Kind::A),\n(\"lu\", Kind::B),\n];\n"
+    ));
 }
 
 #[test]
