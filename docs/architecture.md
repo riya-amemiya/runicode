@@ -4,8 +4,9 @@
 categories, scripts and script extensions, binary properties, grapheme
 breaks, bidi classes, joining types, case folding, the canonical
 decompositions and compositions, and the IDNA mapping of UTS #46, with the
-property names that PCRE2 takes. Its `charset` module builds sets of code
-points from them. The crate has no dependencies and no `unsafe`. Its functions
+property names of PCRE2 and of Unicode. Its `charset` module builds sets of
+code points from them, also by the values of Sentence_Break, Word_Break, and
+Age. The crate has no dependencies and no `unsafe`. Its functions
 take a code point as a `u32`, and `nfc` and `is_nfc` take a `&str`.
 
 The workspace has a second member, `generate`, which writes the tables from
@@ -35,9 +36,18 @@ classDiagram
         GRAPHEME_BREAK
         BIDI_CLASS
         BINARY_PROPERTIES
+        SENTENCE_BREAK
+        WORD_BREAK
+        AGE
         CASE_FOLD_MAP
         CASE_FOLD_SETS
         PROPERTY_NAMES
+        GENERAL_CATEGORY_NAMES
+        GRAPHEME_BREAK_NAMES
+        SENTENCE_BREAK_NAMES
+        WORD_BREAK_NAMES
+        AGE_NAMES
+        BINARY_PROPERTY_NAMES
         DECOMPOSITION
         DECOMPOSITION_PARTS
         COMPOSITION
@@ -59,6 +69,8 @@ classDiagram
         case_map_range(lo, hi) list
         case_set_by_id(id) list
         lookup_property_name(name) Property
+        lookup_property_value(property, value) Property
+        lookup_binary_property(name) BinaryProperty
         property_ranges(property) list
         decompose(c) Decomposition
         compose(a, b) u32
@@ -110,10 +122,19 @@ of each row, so a lookup costs a binary search and no allocation.
 | `SCRIPT_EXTENSION_LISTS` | `&[Script]`                   | 119   | The `u16` of a `SCRIPT_EXTENSIONS` row indexes it |
 | `GRAPHEME_BREAK`         | `(u32, u32, GraphemeBreak)`   | 2041  | `grapheme_break`                                |
 | `BIDI_CLASS`             | `(u32, u32, BidiClass)`       | 1267  | `bidi_class`, `property_ranges`                 |
-| `BINARY_PROPERTIES`      | `&[(u32, u32)]`, one property | 57    | `property_ranges`, a `BinaryProperty` indexes it |
+| `BINARY_PROPERTIES`      | `&[(u32, u32)]`, one property | 67    | `property_ranges`, a `BinaryProperty` indexes it |
+| `SENTENCE_BREAK`         | `(u32, u32, SentenceBreak)`   | 2495  | `property_ranges`                               |
+| `WORD_BREAK`             | `(u32, u32, WordBreak)`       | 1100  | `property_ranges`                               |
+| `AGE`                    | `(u32, u32, Age)`             | 1788  | `property_ranges`                               |
 | `CASE_FOLD_MAP`          | `(u32, u16)`                  | 2994  | `case_set`, `case_map_range`                    |
 | `CASE_FOLD_SETS`         | `&[u32]`, one set of cases    | 1482  | `case_set`, `case_set_by_id`                    |
-| `PROPERTY_NAMES`         | `(&str, Property)`            | 518   | `lookup_property_name`                          |
+| `PROPERTY_NAMES`         | `(&str, Property)`            | 518   | `lookup_property_name`, `lookup_property_value` for scripts |
+| `GENERAL_CATEGORY_NAMES` | `(&str, Property)`            | 80    | `lookup_property_value`                         |
+| `GRAPHEME_BREAK_NAMES`   | `(&str, Property)`            | 18    | `lookup_property_value`                         |
+| `SENTENCE_BREAK_NAMES`   | `(&str, Property)`            | 25    | `lookup_property_value`                         |
+| `WORD_BREAK_NAMES`       | `(&str, Property)`            | 31    | `lookup_property_value`                         |
+| `AGE_NAMES`              | `(&str, Property)`            | 56    | `lookup_property_value`                         |
+| `BINARY_PROPERTY_NAMES`  | `(&str, BinaryProperty)`      | 122   | `lookup_binary_property`                        |
 | `DECOMPOSITION`          | `(u32, u16, u8)`              | 2081  | `decompose`, `nfc`                              |
 | `DECOMPOSITION_PARTS`    | `u32`, one code point         | 3450  | The `u16` and the `u8` of a `DECOMPOSITION` row give the start and the length of its parts |
 | `COMPOSITION`            | `(u32, u32, u32)`             | 961   | `compose`, `nfc`                                |
@@ -128,7 +149,7 @@ of each row, so a lookup costs a binary search and no allocation.
 The tables that are searched with a binary search stay sorted:
 `GENERAL_CATEGORY`, `SCRIPT`, `SCRIPT_EXTENSIONS`, `GRAPHEME_BREAK`,
 `BIDI_CLASS`, `JOINING_TYPE`, and `CASE_FOLD_MAP` by code point, and
-`PROPERTY_NAMES` by the bytes of the name. `DECOMPOSITION` is sorted by code
+`PROPERTY_NAMES` and the tables that end in `_NAMES` by the bytes of the name. `DECOMPOSITION` is sorted by code
 point and `COMPOSITION` by pair as well, which the tests check, although
 their lookups go through [hash slots](#the-slots-of-the-two-tables).
 
@@ -138,8 +159,9 @@ and `script_extensions` returns an empty list for the others. List 0 of
 
 The values of a property are the variants of an enum, named after the long
 names of Unicode. `src/values.rs` holds `GeneralCategory`, `CategoryGroup`,
-`GraphemeBreak`, `BidiClass`, and `JoiningType`, and the generator writes
-`Script` and `BinaryProperty`. `COUNT` of those two is the number of their
+`GraphemeBreak`, `SentenceBreak`, `WordBreak`, `BidiClass`, `JoiningType`, and
+`Age`, a version of Unicode, and the generator writes `Script` and
+`BinaryProperty`. `COUNT` of those two is the number of their
 variants, for a table with one entry for each. `GeneralCategory::group`
 returns the group of a category, which has the first of its two letters.
 Unicode keeps the list of the general categories fixed, so `GeneralCategory`
@@ -152,10 +174,18 @@ digits.
 
 ## Property names
 
-`PROPERTY_NAMES` is sorted by name, and `lookup_property_name` finds a name
-with a binary search on its bytes. Every name is lowercase and has no
-spaces, hyphens, or underscores, so a caller strips them first. A name gives
-a `Property`, and `property_ranges` turns it into sorted code point ranges.
+Three functions find a property by its name, each with a binary search on the
+bytes of the names. Every name is lowercase and has no spaces, hyphens, or
+underscores, so a caller strips them first. `property_ranges` turns a
+`Property` into sorted code point ranges.
+
+`lookup_property_name` takes the names of PCRE2 from `PROPERTY_NAMES`.
+`lookup_property_value` takes a property and a value of Unicode, such as `gcb`
+and `sm`, and picks the table of the property: `GENERAL_CATEGORY_NAMES`,
+`GRAPHEME_BREAK_NAMES`, `SENTENCE_BREAK_NAMES`, `WORD_BREAK_NAMES`, or
+`AGE_NAMES`, and the scripts of `PROPERTY_NAMES` for Script and
+Script_Extensions. `lookup_binary_property` takes the names that Unicode gives
+to binary properties from `BINARY_PROPERTY_NAMES`.
 
 | `Property`                                  | Names in `PROPERTY_NAMES`             | Ranges                                      |
 | ------------------------------------------- | ------------------------------------- | ------------------------------------------- |
@@ -166,6 +196,8 @@ a `Property`, and `property_ranges` turns it into sorted code point ranges.
 | `CasedLetter`                               | `l&` and `lc`                         | `Ll`, `Lu`, and `Lt`                        |
 | `BidiClass`                                 | 23 names that start with `bidi`       | The `BIDI_CLASS` rows of the class          |
 | `Binary`                                    | 106 names of 57 binary properties     | The entry of the property in `BINARY_PROPERTIES` |
+| `GraphemeBreak`, `SentenceBreak`, `WordBreak` | None, `lookup_property_value` gives it | The rows of the value in `GRAPHEME_BREAK`, `SENTENCE_BREAK`, or `WORD_BREAK` |
+| `Age`                                       | None, `lookup_property_value` gives it | The rows of `AGE` with this version or an earlier one |
 | `Any`                                       | `any`                                 | 0 to `0x10FFFF`                             |
 | `Alphanumeric`, `Space`, `Word`, `UniversalCharacterName` | `xan`, `xsp` and `xps`, `xwd`, `xuc` | Built from the categories and fixed ranges |
 | `PosixGraph`, `PosixPrint`, `PosixPunct`, `PosixXdigit` | None, the caller picks them for POSIX classes | Built from the categories and fixed ranges |
@@ -174,9 +206,16 @@ a `Property`, and `property_ranges` turns it into sorted code point ranges.
 rows with `push_range`, so it allocates a new `Vec`. A caller that needs the
 same ranges often keeps them.
 
-The names `bidimirrored` and `bidim` stand for `BidiMirroringGlyph`, the code
-points that have a mirrored glyph in `BidiMirroring.txt`, as PCRE2 defines
-them, and not for every code point with the Unicode property Bidi_Mirrored.
+`PROPERTY_NAMES` gives `bidimirrored` and `bidim` to `BidiMirroringGlyph`, the
+code points that have a mirrored glyph in `BidiMirroring.txt`, as PCRE2 defines
+them. `BINARY_PROPERTY_NAMES` gives both names to `BidiMirrored`, the Unicode
+property. It leaves out Indic_Conjunct_Break, whose values are not yes and no,
+and PCRE2 names the code points with any value but None.
+
+The value Other of the three breaks has no name, because `GraphemeBreak` keeps
+the code points with Extended_Pictographic apart from `Other`, and
+`SENTENCE_BREAK` and `WORD_BREAK` have no rows for it. `AGE` has no rows for the
+code points that no version of Unicode assigned.
 
 ## Case folding
 
@@ -453,7 +492,8 @@ neighbors with the same value, so the ranges do not depend on how a data
 file splits them. A value that the generator does not know, such as a new
 value of Grapheme_Cluster_Break or a new status in the IDNA mapping table,
 ends the run with an error instead of a table without it. A binary property
-that `PROPERTIES` does not list is left out.
+that `PROPERTIES` and `PROPERTIES_WITHOUT_A_PCRE2_NAME` do not list is left
+out.
 
 | Table                                     | Data files                                            | Rule                                          |
 | ----------------------------------------- | ----------------------------------------------------- | --------------------------------------------- |
@@ -462,9 +502,13 @@ that `PROPERTIES` does not list is left out.
 | `SCRIPT_EXTENSIONS`, `SCRIPT_EXTENSION_LISTS` | `ScriptExtensions.txt`, `PropertyValueAliases.txt` | Each list follows the order of `Script` and is stored once, in the order of the first code point that has it |
 | `GRAPHEME_BREAK`                          | `GraphemeBreakProperty.txt`, `emoji-data.txt`         | Extended_Pictographic first, and the values of the first file over it |
 | `BIDI_CLASS`                              | `DerivedBidiClass.txt`, `PropertyValueAliases.txt`    | The `@missing` lines give the defaults        |
-| `BinaryProperty`, `BINARY_PROPERTIES`     | `DerivedCoreProperties.txt`, `PropList.txt`, `emoji-data.txt`, `BidiMirroring.txt` | The order is that of `PROPERTIES`, and a property without code points is an error |
+| `BinaryProperty`, `BINARY_PROPERTIES`     | `DerivedCoreProperties.txt`, `PropList.txt`, `DerivedBinaryProperties.txt`, `emoji-data.txt`, `BidiMirroring.txt` | The order is that of `PROPERTIES`, the properties that PCRE2 names, and then of `PROPERTIES_WITHOUT_A_PCRE2_NAME`, and a property without code points is an error |
+| `SENTENCE_BREAK`, `WORD_BREAK`            | `SentenceBreakProperty.txt`, `WordBreakProperty.txt`, `PropertyValueAliases.txt` | Only the code points that the file lists |
+| `AGE`                                     | `DerivedAge.txt`                                      | Only the code points that the file lists      |
 | `CASE_FOLD_MAP`, `CASE_FOLD_SETS`         | `CaseFolding.txt`                                     | The lines with the status `C` or `S`, and the sets in the order of the code point they fold to |
 | `PROPERTY_NAMES`                          | `PropertyValueAliases.txt`, `PropertyAliases.txt`     | The categories and their groups, the short names of the bidi classes after `bidi`, every alias of a script in `SCRIPT` and of a property in `PROPERTIES`, and `OTHER_NAMES` |
+| `GENERAL_CATEGORY_NAMES`, `GRAPHEME_BREAK_NAMES`, `SENTENCE_BREAK_NAMES`, `WORD_BREAK_NAMES`, `AGE_NAMES` | `PropertyValueAliases.txt` | Every alias of a value that a code point has, without `Other` and `NA` |
+| `BINARY_PROPERTY_NAMES`                   | `PropertyAliases.txt`                                 | Every alias of a variant of `BinaryProperty` except `BidiMirroringGlyph` and `IndicConjunctBreak` |
 | `DECOMPOSITION`, `DECOMPOSITION_PARTS`    | `UnicodeData.txt`                                     | The mappings without a tag in angle brackets, applied until none is left |
 | `COMPOSITION`                             | `UnicodeData.txt`, `DerivedNormalizationProps.txt`    | The mappings to two code points outside `Full_Composition_Exclusion` |
 | `NFC_CLASS_INDEX`, `NFC_CLASS_BLOCKS`     | The same two files                                    | The bytes of [Normalization Form C](#normalization-form-c) |
@@ -477,8 +521,8 @@ is an error of the compiler and not a wrong value.
 
 The order of the variants is part of the API, because a caller may convert one
 to a number, as an index for example. The order of `Script` puts the scripts
-of a new Unicode version after the older ones, and a new property goes to the
-end of `PROPERTIES`.
+of a new Unicode version after the older ones, and a new binary property goes
+to the end of `BinaryProperty`.
 
 ## Benchmark and fuzzing
 
