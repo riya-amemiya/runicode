@@ -11,7 +11,7 @@ use std::process::{Command, ExitCode};
 
 type Result<T> = std::result::Result<T, String>;
 
-const VERSION: &str = "17.0.0";
+const VERSION: &str = "18.0.0";
 
 fn main() -> ExitCode {
     match run() {
