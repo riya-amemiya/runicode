@@ -387,6 +387,124 @@ fn property_ranges_are_sorted_and_apart_for_every_property_name() {
 }
 
 #[test]
+fn lookup_property_value_takes_every_alias_of_a_property_and_of_its_value() {
+    let numbers = Some(Property::GeneralCategory(GeneralCategory::DecimalNumber));
+    for property in [b"gc".as_slice(), b"generalcategory"] {
+        for value in [b"nd".as_slice(), b"decimalnumber", b"digit"] {
+            assert_eq!(lookup_property_value(property, value), numbers);
+        }
+    }
+    assert_eq!(
+        lookup_property_value(b"gc", b"lc"),
+        Some(Property::CasedLetter)
+    );
+    assert_eq!(
+        lookup_property_value(b"gc", b"combiningmark"),
+        Some(Property::CategoryGroup(CategoryGroup::Mark))
+    );
+    assert_eq!(
+        lookup_property_value(b"script", b"grek"),
+        Some(Property::Script(Script::Greek))
+    );
+    assert_eq!(
+        lookup_property_value(b"scx", b"greek"),
+        Some(Property::ScriptExtensions(Script::Greek))
+    );
+    assert_eq!(
+        lookup_property_value(b"gcb", b"sm"),
+        Some(Property::GraphemeBreak(GraphemeBreak::SpacingMark))
+    );
+    assert_eq!(
+        lookup_property_value(b"sentencebreak", b"at"),
+        Some(Property::SentenceBreak(SentenceBreak::ATerm))
+    );
+    assert_eq!(
+        lookup_property_value(b"wb", b"extendnumlet"),
+        Some(Property::WordBreak(WordBreak::ExtendNumLet))
+    );
+}
+
+#[test]
+fn lookup_property_value_returns_none_for_an_unknown_property_or_value() {
+    assert_eq!(lookup_property_value(b"", b"nd"), None);
+    assert_eq!(lookup_property_value(b"block", b"ascii"), None);
+    assert_eq!(lookup_property_value(b"gc", b"greek"), None);
+    assert_eq!(lookup_property_value(b"gc", b"l&"), None);
+    assert_eq!(lookup_property_value(b"sc", b"lu"), None);
+    assert_eq!(lookup_property_value(b"wb", b"other"), None);
+    assert_eq!(lookup_property_value(b"gcb", b"ebase"), None);
+    assert_eq!(lookup_property_value(b"age", b"na"), None);
+}
+
+#[test]
+fn property_ranges_of_an_age_hold_the_code_points_of_every_older_version() {
+    let assigned_in = |version: &[u8], c: u32| {
+        let property = lookup_property_value(b"age", version).unwrap();
+        property_ranges(property)
+            .iter()
+            .any(|&(first, last)| (first..=last).contains(&c))
+    };
+    assert!(assigned_in(b"1.1", 0x61));
+    assert!(assigned_in(b"v170", 0x61));
+    assert!(!assigned_in(b"2.0", 0x20ac));
+    assert!(assigned_in(b"2.1", 0x20ac));
+    assert!(assigned_in(b"3.0", 0x20ac));
+    assert!(!assigned_in(b"v170", 0x0378));
+}
+
+#[test]
+fn property_ranges_of_an_unknown_version_hold_the_older_ones() {
+    let version = |major, minor| property_ranges(Property::Age(Age { major, minor }));
+    assert_eq!(version(0, 0), []);
+    assert_eq!(version(6, 9), version(6, 3));
+}
+
+#[test]
+fn lookup_binary_property_tells_bidi_mirrored_from_the_name_of_pcre2() {
+    assert_eq!(
+        lookup_binary_property(b"bidim"),
+        Some(BinaryProperty::BidiMirrored)
+    );
+    let mirrored = property_ranges(Property::Binary(BinaryProperty::BidiMirrored));
+    let with_a_glyph = property_ranges(Property::Binary(BinaryProperty::BidiMirroringGlyph));
+    assert!(mirrored.contains(&(0x2211, 0x2211)));
+    assert!(
+        !with_a_glyph
+            .iter()
+            .any(|&(first, last)| (first..=last).contains(&0x2211))
+    );
+}
+
+#[test]
+fn lookup_binary_property_finds_the_properties_without_a_pcre2_name() {
+    assert_eq!(lookup_property_name(b"otherlowercase"), None);
+    assert_eq!(
+        lookup_binary_property(b"olower"),
+        Some(BinaryProperty::OtherLowercase)
+    );
+    assert_eq!(lookup_binary_property(b"incb"), None);
+    assert_eq!(lookup_binary_property(b"greek"), None);
+}
+
+#[test]
+fn tables_of_names_are_sorted() {
+    fn is_sorted<T>(names: &[(&str, T)]) -> bool {
+        names.windows(2).all(|w| w[0].0 < w[1].0)
+    }
+    for names in [
+        t::PROPERTY_NAMES,
+        t::GENERAL_CATEGORY_NAMES,
+        t::GRAPHEME_BREAK_NAMES,
+        t::SENTENCE_BREAK_NAMES,
+        t::WORD_BREAK_NAMES,
+        t::AGE_NAMES,
+    ] {
+        assert!(is_sorted(names));
+    }
+    assert!(is_sorted(t::BINARY_PROPERTY_NAMES));
+}
+
+#[test]
 fn script_extensions_name_the_scripts_that_use_a_code_point() {
     assert_eq!(script(0x3b1), Script::Greek);
     assert_eq!(script(0x1802), Script::Common);
