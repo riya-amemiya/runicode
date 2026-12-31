@@ -1,45 +1,38 @@
 use crate::Result;
 use crate::source::{self, CODE_POINTS, Source, aliases, code_points, loose, missing, rows};
-use crate::write::{Output, array, hex, slice};
+use crate::write::{Output, array, hex, slice, variant};
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const BLOCK: usize = 256;
 
-const NAMED_SCRIPTS: [(&str, &str); 7] = [
-    ("SCRIPT_COMMON", "Common"),
-    ("SCRIPT_INHERITED", "Inherited"),
-    ("SCRIPT_HAN", "Han"),
-    ("SCRIPT_HANGUL", "Hangul"),
-    ("SCRIPT_HIRAGANA", "Hiragana"),
-    ("SCRIPT_KATAKANA", "Katakana"),
-    ("SCRIPT_BOPOMOFO", "Bopomofo"),
+const UNKNOWN: &str = "Unknown";
+
+const GRAPHEME_OTHER: &str = "Other";
+const EXTENDED_PICTOGRAPHIC: &str = "Extended_Pictographic";
+
+const GRAPHEME_BREAKS: [&str; 15] = [
+    "CR",
+    "LF",
+    "Control",
+    "Extend",
+    "Prepend",
+    "SpacingMark",
+    "L",
+    "V",
+    "T",
+    "LV",
+    "LVT",
+    "Regional_Indicator",
+    GRAPHEME_OTHER,
+    "ZWJ",
+    EXTENDED_PICTOGRAPHIC,
 ];
-
-const GRAPHEME_BREAKS: [(&str, u8); 13] = [
-    ("CR", 0),
-    ("LF", 1),
-    ("Control", 2),
-    ("Extend", 3),
-    ("Prepend", 4),
-    ("SpacingMark", 5),
-    ("L", 6),
-    ("V", 7),
-    ("T", 8),
-    ("LV", 9),
-    ("LVT", 10),
-    ("Regional_Indicator", 11),
-    ("ZWJ", 13),
-];
-const GRAPHEME_OTHER: u8 = 12;
-const GRAPHEME_EXTENDED_PICTOGRAPHIC: u8 = 14;
-
-const JOINING_TYPES: [&str; 6] = ["U", "C", "D", "L", "R", "T"];
-
-const GROUPS: [&str; 7] = ["c", "l", "m", "n", "p", "s", "z"];
 
 const ASCII: &str = "ASCII";
 const BIDI_MIRRORED: &str = "Bidi_Mirrored";
 const CONJUNCT_BREAK: &str = "InCB";
+const CASED_LETTER: &str = "LC";
 
 const PROPERTIES: [&str; 57] = [
     ASCII,
@@ -63,7 +56,7 @@ const PROPERTIES: [&str; 57] = [
     "Emoji_Modifier",
     "Emoji_Modifier_Base",
     "Emoji_Presentation",
-    "Extended_Pictographic",
+    EXTENDED_PICTOGRAPHIC,
     "Extender",
     "Grapheme_Base",
     "Grapheme_Extend",
@@ -103,12 +96,12 @@ const PROPERTIES: [&str; 57] = [
 
 const OTHER_NAMES: [(&str, &str); 8] = [
     ("any", "Any"),
-    ("l&", "Lamp"),
-    ("lc", "Lamp"),
-    ("xan", "Alnum"),
-    ("xps", "PxSpace"),
+    ("l&", "CasedLetter"),
+    ("lc", "CasedLetter"),
+    ("xan", "Alphanumeric"),
+    ("xps", "Space"),
     ("xsp", "Space"),
-    ("xuc", "Ucnc"),
+    ("xuc", "UniversalCharacterName"),
     ("xwd", "Word"),
 ];
 
@@ -127,19 +120,46 @@ pub fn generate(source: &Source) -> Result<String> {
     let bidi = Bidi::read(source)?;
     let emoji = source.read("ucd/emoji/emoji-data.txt")?;
 
-    let mut out = Output::new("use super::PropKind;");
+    let mut out = Output::new(
+        "use super::{BidiClass, CategoryGroup, GeneralCategory, GraphemeBreak, JoiningType, Property};",
+    );
+    out.enumeration(
+        "Script",
+        &scripts
+            .names
+            .iter()
+            .map(|name| variant(name))
+            .collect::<Vec<_>>(),
+    );
+    out.enumeration("BinaryProperty", &PROPERTIES.map(binary_property));
     out.table(
         "GENERAL_CATEGORY",
-        "(u32, u32, u8)",
-        spans(&characters.categories),
+        "(u32, u32, GeneralCategory)",
+        spans(
+            "GeneralCategory",
+            &characters.names.long,
+            ranges(&characters.categories),
+        ),
     );
-    out.table("SCRIPT", "(u32, u32, u8)", spans(&scripts.values));
+    out.table(
+        "SCRIPT",
+        "(u32, u32, Script)",
+        spans("Script", &scripts.names, ranges(&scripts.values)),
+    );
     out.table(
         "GRAPHEME_BREAK",
-        "(u32, u32, u8)",
-        spans(&grapheme_breaks(source, &emoji)?),
+        "(u32, u32, GraphemeBreak)",
+        spans(
+            "GraphemeBreak",
+            &GRAPHEME_BREAKS,
+            ranges(&grapheme_breaks(source, &emoji)?),
+        ),
     );
-    out.table("BIDI_CLASS", "(u32, u32, u8)", spans(&bidi.values));
+    out.table(
+        "BIDI_CLASS",
+        "(u32, u32, BidiClass)",
+        spans("BidiClass", &bidi.names.long, ranges(&bidi.values)),
+    );
     scripts.write(source, &mut out)?;
     properties(source, &emoji, &mut out)?;
     case_folding(source, &mut out)?;
@@ -150,8 +170,29 @@ pub fn generate(source: &Source) -> Result<String> {
     Ok(out.finish())
 }
 
+struct Names {
+    short: Vec<String>,
+    long: Vec<String>,
+}
+
+impl Names {
+    fn read(source: &Source, property: &str) -> Result<Names> {
+        let text = source.read("ucd/PropertyValueAliases.txt")?;
+        let names: BTreeMap<&str, &str> = aliases(&text)
+            .iter()
+            .filter(|a| a[0] == property)
+            .map(|a| (a[1], a[2]))
+            .collect();
+        let (short, long) = names
+            .into_iter()
+            .map(|(short, long)| (short.to_owned(), long.to_owned()))
+            .unzip();
+        Ok(Names { short, long })
+    }
+}
+
 struct Characters {
-    names: Vec<String>,
+    names: Names,
     categories: Vec<u8>,
     combining: Vec<u8>,
     decompositions: BTreeMap<u32, Vec<u32>>,
@@ -159,16 +200,10 @@ struct Characters {
 
 impl Characters {
     fn read(source: &Source) -> Result<Characters> {
-        let values = source.read("ucd/PropertyValueAliases.txt")?;
-        let names: BTreeSet<&str> = aliases(&values)
-            .iter()
-            .filter(|a| a[0] == "gc" && a[1].len() == 2 && a[1] != "LC")
-            .map(|a| a[1])
-            .collect();
-        let names: Vec<String> = names.into_iter().map(str::to_owned).collect();
+        let names = Names::read(source, "gc")?;
         let text = source.read("ucd/UnicodeData.txt")?;
         let mut out = Characters {
-            categories: vec![position(&names, "Cn")?; CODE_POINTS],
+            categories: vec![position(&names.short, "Cn")?; CODE_POINTS],
             combining: vec![0; CODE_POINTS],
             decompositions: BTreeMap::new(),
             names,
@@ -180,7 +215,10 @@ impl Characters {
                 continue;
             }
             row.first = first.take().unwrap_or(row.first);
-            row.fill(&mut out.categories, position(&out.names, row.field(1)?)?);
+            row.fill(
+                &mut out.categories,
+                position(&out.names.short, row.field(1)?)?,
+            );
             let class = row.field(2)?;
             let class = class.parse().map_err(|e| format!("{class}: {e}"))?;
             row.fill(&mut out.combining, class);
@@ -208,14 +246,26 @@ struct Scripts {
 impl Scripts {
     fn read(source: &Source) -> Result<Scripts> {
         let text = source.read("ucd/Scripts.txt")?;
-        let mut names = vec!["Unknown".to_owned()];
-        let mut values = vec![0; CODE_POINTS];
-        for row in rows(&text)? {
-            let name = row.field(0)?;
-            if !names.iter().any(|n| n == name) {
-                names.push(name.to_owned());
-            }
-            row.fill(&mut values, position(&names, name)?);
+        let rows = rows(&text)?;
+        let ages = ages(source)?;
+        let mut oldest: BTreeMap<&str, Age> = BTreeMap::new();
+        for row in &rows {
+            let age = ages[row.first as usize..=row.last as usize]
+                .iter()
+                .copied()
+                .fold(UNASSIGNED, Age::min);
+            let known = oldest.entry(row.field(0)?).or_insert(age);
+            *known = age.min(*known);
+        }
+        let mut order: Vec<(&str, Age)> = oldest.into_iter().collect();
+        order.sort_by_key(|script| script.1);
+        let names: Vec<String> = std::iter::once(UNKNOWN)
+            .chain(order.into_iter().map(|script| script.0))
+            .map(str::to_owned)
+            .collect();
+        let mut values = vec![position(&names, UNKNOWN)?; CODE_POINTS];
+        for row in &rows {
+            row.fill(&mut values, position(&names, row.field(0)?)?);
         }
         Ok(Scripts { names, values })
     }
@@ -250,67 +300,77 @@ impl Scripts {
         out.table(
             "SCRIPT_EXTENSIONS",
             "(u32, u32, u16)",
-            ranges(&extensions).filter(|r| r.2 != 0).map(|r| span(&r)),
+            ranges(&extensions)
+                .filter(|r| r.2 != 0)
+                .map(|(first, last, id)| format!("({}, {}, {id})", hex(first), hex(last))),
         );
         out.table(
             "SCRIPT_EXTENSION_LISTS",
-            "&[u8]",
-            lists.iter().map(|l| slice(l.iter().map(u8::to_string))),
+            "&[Script]",
+            lists.iter().map(|list| {
+                slice(
+                    list.iter()
+                        .map(|&id| value("Script", &self.names[usize::from(id)])),
+                )
+            }),
         );
-        out.gap();
-        out.constant("SCRIPT_UNKNOWN", "u8", 0);
-        out.gap();
-        out.constant("SCRIPT_COUNT", "usize", self.names.len());
-        out.gap();
-        for (constant, name) in NAMED_SCRIPTS {
-            out.constant(constant, "u8", position(&self.names, name)?.into());
-        }
         Ok(())
     }
 }
 
+type Age = (u8, u8);
+
+const UNASSIGNED: Age = (u8::MAX, u8::MAX);
+
+fn ages(source: &Source) -> Result<Vec<Age>> {
+    let text = source.read("ucd/DerivedAge.txt")?;
+    let mut ages = vec![UNASSIGNED; CODE_POINTS];
+    for row in rows(&text)? {
+        row.fill(&mut ages, age(row.field(0)?)?);
+    }
+    Ok(ages)
+}
+
+pub fn age(version: &str) -> Result<Age> {
+    version
+        .split_once('.')
+        .and_then(|(major, minor)| Some((major.parse().ok()?, minor.parse().ok()?)))
+        .ok_or_else(|| format!("{version}: no version of Unicode"))
+}
+
 struct Bidi {
-    names: Vec<String>,
+    names: Names,
     values: Vec<u8>,
 }
 
 impl Bidi {
     fn read(source: &Source) -> Result<Bidi> {
-        let values = source.read("ucd/PropertyValueAliases.txt")?;
-        let names: BTreeMap<&str, &str> = aliases(&values)
-            .iter()
-            .filter(|a| a[0] == "bc")
-            .map(|a| (a[1], a[2]))
-            .collect();
-        let long: Vec<&str> = names.values().copied().collect();
-        let names: Vec<String> = names.into_keys().map(str::to_owned).collect();
+        let names = Names::read(source, "bc")?;
         let text = source.read("ucd/extracted/DerivedBidiClass.txt")?;
         let mut values = vec![0; CODE_POINTS];
         for row in missing(&text)? {
-            row.fill(&mut values, position(&long, row.field(0)?)?);
+            row.fill(&mut values, position(&names.long, row.field(0)?)?);
         }
         for row in rows(&text)? {
-            row.fill(&mut values, position(&names, row.field(0)?)?);
+            row.fill(&mut values, position(&names.short, row.field(0)?)?);
         }
         Ok(Bidi { names, values })
     }
 }
 
 fn grapheme_breaks(source: &Source, emoji: &str) -> Result<Vec<u8>> {
-    let ids = HashMap::from(GRAPHEME_BREAKS);
-    let mut values = vec![GRAPHEME_OTHER; CODE_POINTS];
+    let mut values = vec![position(&GRAPHEME_BREAKS, GRAPHEME_OTHER)?; CODE_POINTS];
     for row in rows(emoji)? {
-        if row.field(0)? == "Extended_Pictographic" {
-            row.fill(&mut values, GRAPHEME_EXTENDED_PICTOGRAPHIC);
+        if row.field(0)? == EXTENDED_PICTOGRAPHIC {
+            row.fill(
+                &mut values,
+                position(&GRAPHEME_BREAKS, EXTENDED_PICTOGRAPHIC)?,
+            );
         }
     }
     let text = source.read("ucd/auxiliary/GraphemeBreakProperty.txt")?;
     for row in rows(&text)? {
-        let name = row.field(0)?;
-        let id = ids
-            .get(name)
-            .ok_or_else(|| format!("{name}: no grapheme break"))?;
-        row.fill(&mut values, *id);
+        row.fill(&mut values, position(&GRAPHEME_BREAKS, row.field(0)?)?);
     }
     Ok(values)
 }
@@ -338,7 +398,7 @@ fn properties(source: &Source, emoji: &str, out: &mut Output) -> Result<()> {
         return Err(format!("{}: no code points", PROPERTIES[id]));
     }
     out.table(
-        "BOOL_PROPERTIES",
+        "BINARY_PROPERTIES",
         "&[(u32, u32)]",
         sets.iter().map(|set| {
             slice(
@@ -385,49 +445,72 @@ fn property_names(
     bidi: &Bidi,
     out: &mut Output,
 ) -> Result<()> {
-    let mut names: BTreeMap<String, (&str, usize)> = BTreeMap::new();
-    let mut add = |name: String, kind, id| match names.insert(name, (kind, id)) {
-        Some(old) if old != (kind, id) => Err(format!("{old:?}: a name of two properties")),
-        _ => Ok(()),
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
+    let mut add = |name: String, property: String| match names.entry(name) {
+        Entry::Occupied(known) if *known.get() != property => {
+            Err(format!("{}: a name of two properties", known.key()))
+        }
+        known => {
+            known.or_insert(property);
+            Ok(())
+        }
     };
-    for (name, kind) in OTHER_NAMES {
-        add(name.to_owned(), kind, 0)?;
+    for (name, property) in OTHER_NAMES {
+        add(name.to_owned(), property.to_owned())?;
     }
-    for (id, name) in GROUPS.iter().enumerate() {
-        add((*name).to_owned(), "Gc", id)?;
+    for (name, long) in characters.names.short.iter().zip(&characters.names.long) {
+        match name.len() {
+            1 => add(loose(name), property("CategoryGroup", long))?,
+            _ if name == CASED_LETTER => {}
+            _ => add(loose(name), property("GeneralCategory", long))?,
+        }
     }
-    for (id, name) in characters.names.iter().enumerate() {
-        add(loose(name), "Pc", id)?;
-    }
-    for (id, name) in bidi.names.iter().enumerate() {
-        add(format!("bidi{}", loose(name)), "Bidi", id)?;
+    for (name, long) in bidi.names.short.iter().zip(&bidi.names.long) {
+        add(format!("bidi{}", loose(name)), property("BidiClass", long))?;
     }
     let values = source.read("ucd/PropertyValueAliases.txt")?;
     for alias in aliases(&values).iter().filter(|a| a[0] == "sc") {
-        if let Ok(id) = position(&scripts.names, alias[2]) {
+        if scripts.names.iter().any(|name| name == alias[2]) {
             for name in &alias[1..] {
-                add(loose(name), "Sc", id.into())?;
+                add(loose(name), property("Script", alias[2]))?;
             }
         }
     }
     let properties = source.read("ucd/PropertyAliases.txt")?;
     let properties = aliases(&properties);
-    for (id, name) in PROPERTIES.iter().enumerate() {
-        add(loose(name), "Bool", id)?;
-        for alias in properties.iter().filter(|a| a[1] == *name) {
+    for name in PROPERTIES {
+        let property = format!("Binary(BinaryProperty::{})", binary_property(name));
+        add(loose(name), property.clone())?;
+        for alias in properties.iter().filter(|a| a[1] == name) {
             for name in alias {
-                add(loose(name), "Bool", id)?;
+                add(loose(name), property.clone())?;
             }
         }
     }
     out.table(
         "PROPERTY_NAMES",
-        "(&str, PropKind, u16)",
+        "(&str, Property)",
         names
             .iter()
-            .map(|(name, (kind, id))| format!("({name:?}, PropKind::{kind}, {id})")),
+            .map(|(name, property)| format!("({name:?}, Property::{property})")),
     );
     Ok(())
+}
+
+fn binary_property(name: &str) -> String {
+    match name {
+        BIDI_MIRRORED => variant("Bidi_Mirroring_Glyph"),
+        CONJUNCT_BREAK => variant("Indic_Conjunct_Break"),
+        _ => variant(name),
+    }
+}
+
+fn property(kind: &str, name: &str) -> String {
+    format!("{kind}({})", value(kind, name))
+}
+
+fn value(kind: &str, name: &str) -> String {
+    format!("{kind}::{}", variant(name))
 }
 
 fn normalization(source: &Source, characters: &Characters, out: &mut Output) -> Result<()> {
@@ -499,14 +582,20 @@ fn normalization(source: &Source, characters: &Characters, out: &mut Output) -> 
 
 fn joining_types(source: &Source, out: &mut Output) -> Result<()> {
     let text = source.read("ucd/extracted/DerivedJoiningType.txt")?;
-    let mut values = vec![0u8; CODE_POINTS];
+    let names = Names::read(source, "jt")?;
+    let rest = position(&names.short, "U")?;
+    let mut values = vec![rest; CODE_POINTS];
     for row in rows(&text)? {
-        row.fill(&mut values, position(&JOINING_TYPES, row.field(0)?)?);
+        row.fill(&mut values, position(&names.short, row.field(0)?)?);
     }
     out.table(
         "JOINING_TYPE",
-        "(u32, u32, u8)",
-        ranges(&values).filter(|r| r.2 != 0).map(|r| span(&r)),
+        "(u32, u32, JoiningType)",
+        spans(
+            "JoiningType",
+            &names.long,
+            ranges(&values).filter(|r| r.2 != rest),
+        ),
     );
     Ok(())
 }
@@ -600,13 +689,15 @@ pub fn ranges<T: Copy + PartialEq>(values: &[T]) -> impl Iterator<Item = (u32, u
     })
 }
 
-fn spans(values: &[u8]) -> impl Iterator<Item = String> {
-    ranges(values).map(|r| span(&r))
-}
-
-fn span<T: ToString>(range: &(u32, u32, T)) -> String {
-    let (first, last, value) = range;
-    format!("({}, {}, {})", hex(*first), hex(*last), value.to_string())
+fn spans<T: AsRef<str>>(
+    kind: &str,
+    names: &[T],
+    ranges: impl Iterator<Item = (u32, u32, u8)>,
+) -> impl Iterator<Item = String> {
+    ranges.map(move |(first, last, id)| {
+        let value = value(kind, names[usize::from(id)].as_ref());
+        format!("({}, {}, {value})", hex(first), hex(last))
+    })
 }
 
 pub fn intern<T: PartialEq>(items: &mut Vec<T>, item: T) -> usize {

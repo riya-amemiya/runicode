@@ -13,6 +13,7 @@ impl CharSet {
 
     #[must_use]
     pub fn from_ranges(mut v: Vec<(u32, u32)>) -> CharSet {
+        v.retain(|range| range.0 <= range.1);
         v.sort_unstable();
         let mut out: Vec<(u32, u32)> = Vec::with_capacity(v.len());
         for (a, b) in v {
