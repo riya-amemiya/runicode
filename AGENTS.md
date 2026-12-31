@@ -46,8 +46,10 @@ cargo +nightly fuzz run charset -- -runs=100000
   change of one is a breaking change. A new variant goes to the end of its enum.
 - A function takes any `u32` as a code point and does not panic on one above
   `0x10FFFF`.
-- Source files carry no comments except the documentation at the top of
-  `src/lib.rs`. Add one only when the maintainer asks for it.
+- Every public item has a doc comment. It says what a function returns, also
+  for a code point above `0x10FFFF`, and when it panics if it can. The generator
+  writes those of `src/tables.rs`. Source files carry no other comments. Add one
+  only when the maintainer asks for it.
 - Clippy pedantic passes with `-D warnings`. The lints that are off stand in
   `[workspace.lints.clippy]` of `Cargo.toml`, and no file adds an `#[allow]`.
 - Code, tests, commits, and documentation are in English. Characters outside
