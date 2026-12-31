@@ -12,14 +12,18 @@ cargo add runicode
 
 ```rust
 use runicode::charset::{CaseMode, CharSet};
-use runicode::{LU, MAX_UNICODE, general_category, lookup_property_name, nfc, property_ranges};
+use runicode::{
+    GeneralCategory, MAX_UNICODE, Property, Script, general_category, lookup_property_name, nfc,
+    property_ranges,
+};
 
 fn main() {
-    assert_eq!(general_category(0x41), LU);
+    assert_eq!(general_category(0x41), GeneralCategory::UppercaseLetter);
     assert_eq!(nfc("e\u{301}"), "\u{e9}");
 
-    let (kind, value) = lookup_property_name(b"greek").unwrap();
-    let greek = CharSet::from_ranges(property_ranges(kind, value));
+    let property = lookup_property_name(b"greek").unwrap();
+    assert_eq!(property, Property::Script(Script::Greek));
+    let greek = CharSet::from_ranges(property_ranges(property));
     let folded = greek.case_closure(CaseMode {
         unicode: true,
         restrict: false,
@@ -36,19 +40,21 @@ Code points are `u32`. A property name is given in lowercase without spaces, hyp
 
 | Item | Contents |
 | --- | --- |
-| `general_category`, `script`, `script_extensions`, `grapheme_break` | The value of a property of one code point |
-| `GB_TABLE` | The Grapheme_Cluster_Break values that a code point may have to join the one before it, one set for each value of the one before it |
-| `lookup_property_name`, `property_ranges` | The property that a PCRE2 name stands for, and its code point ranges |
-| `case_set`, `case_map_range`, `case_set_by_id` | The code points that differ from a code point only in case |
+| `general_category`, `script`, `script_extensions`, `grapheme_break` | The value of a property of one code point, as a variant of `GeneralCategory`, `Script`, or `GraphemeBreak` |
+| `grapheme_joins` | Whether no grapheme cluster boundary falls between two code points with the given values of `GraphemeBreak` |
+| `lookup_property_name`, `property_ranges` | The `Property` that a PCRE2 name stands for, and the code point ranges of a `Property` |
+| `case_set` | The code points that differ from a code point only in case |
 | `decompose`, `compose` | The full canonical decomposition of a code point, and the primary composite of a pair of code points, Hangul syllables included |
 | `nfc`, `is_nfc` | Normalization Form C of a string, and whether a string is in that form |
-| `bidi_class`, `joining_type`, `is_virama` | The Bidi_Class and the Joining_Type of a code point, and whether its canonical combining class is Virama |
+| `bidi_class`, `joining_type`, `is_virama` | The `BidiClass` and the `JoiningType` of a code point, and whether its canonical combining class is Virama |
 | `idna` | The status of a code point in the IDNA mapping table of UTS #46, with the code points it maps to |
 | `charset::CharSet` | Sets of code point ranges with union, negation, and case closure |
 
-`GB_TABLE` is built from the rules GB3 to GB9b and GB11 to GB13 of [UAX #29](https://www.unicode.org/reports/tr29/). Its index is the value of the left code point, and bit `n` of an entry stands for the value `n` of the right one. Two pairs also depend on the text before them, and the caller checks it. A zero width joiner joins an Extended_Pictographic character only after another one, and two regional indicators join only when an odd number of them ends at the left one. Rule GB9c, which joins Indic conjuncts, is not in the table.
+`grapheme_joins` follows the rules GB3 to GB9b and GB11 to GB13 of [UAX #29](https://www.unicode.org/reports/tr29/). Two pairs also depend on the text before them, and the caller checks it. A zero width joiner joins an Extended_Pictographic character only after another one, and two regional indicators join only when an odd number of them ends at the left one. Rule GB9c, which joins Indic conjuncts, is not part of it.
 
-The property `bidimirrored` holds the code points that have a mirrored glyph in `BidiMirroring.txt`, as PCRE2 defines it, and not every code point with the Unicode property.
+`BidiClass`, `BinaryProperty`, `GraphemeBreak`, `JoiningType`, `Property`, and `Script` are non-exhaustive, because a new version of Unicode can add values to them.
+
+The name `bidimirrored` stands for `BinaryProperty::BidiMirroringGlyph`, the code points that have a mirrored glyph in `BidiMirroring.txt`, as PCRE2 defines it, and not for every code point with the Unicode property Bidi_Mirrored.
 
 [docs/architecture.md](https://github.com/riya-amemiya/runicode/blob/main/docs/architecture.md) explains the tables, the lookups, and the generator.
 

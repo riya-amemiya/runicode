@@ -13,15 +13,16 @@ the data files of Unicode and is not published.
 
 | File                            | Contents                                                             |
 | ------------------------------- | -------------------------------------------------------------------- |
-| `src/lib.rs`                    | The constants and the functions that read the tables                 |
+| `src/lib.rs`                    | The functions that read the tables                                   |
+| `src/values.rs`                 | `Property` and the enums of the property values                      |
 | `src/charset.rs`                | `CharSet`, `CaseMode`, and `caseless_equivalents`                    |
-| `src/tables.rs`                 | The tables, written by `generate`                                    |
+| `src/tables.rs`                 | The tables, `Script`, and `BinaryProperty`, written by `generate`    |
 | `src/tests.rs`                  | Tests of the functions and of the private tables                     |
-| `tests/grapheme_break_test.rs`  | `GB_TABLE` against `tests/GraphemeBreakTest.txt` of Unicode          |
+| `tests/grapheme_break_test.rs`  | `grapheme_joins` against `tests/GraphemeBreakTest.txt` of Unicode    |
 | `generate/src/main.rs`          | The Unicode version, and the run that writes `src/tables.rs`         |
 | `generate/src/source.rs`        | The download and the reading of the data files                       |
 | `generate/src/tables.rs`        | The rules that turn the data files into tables                       |
-| `generate/src/write.rs`         | The text of a table                                                  |
+| `generate/src/write.rs`         | The text of a table and of an enum                                   |
 | `generate/src/tests.rs`         | Tests of the reading, the joining of ranges, and the written text    |
 
 ```mermaid
@@ -33,7 +34,7 @@ classDiagram
         SCRIPT_EXTENSION_LISTS
         GRAPHEME_BREAK
         BIDI_CLASS
-        BOOL_PROPERTIES
+        BINARY_PROPERTIES
         CASE_FOLD_MAP
         CASE_FOLD_SETS
         PROPERTY_NAMES
@@ -49,20 +50,22 @@ classDiagram
         IDNA_MAPPING
     }
     class lookups {
-        general_category(c) u8
-        script(c) u8
+        general_category(c) GeneralCategory
+        script(c) Script
         script_extensions(c) list
-        grapheme_break(c) u8
+        grapheme_break(c) GraphemeBreak
+        grapheme_joins(left, right) bool
         case_set(c) list
         case_map_range(lo, hi) list
-        lookup_property_name(name)
-        property_ranges(kind, value) list
+        case_set_by_id(id) list
+        lookup_property_name(name) Property
+        property_ranges(property) list
         decompose(c) Decomposition
         compose(a, b) u32
         nfc(s) String
         is_nfc(s) bool
-        bidi_class(c) u8
-        joining_type(c) u8
+        bidi_class(c) BidiClass
+        joining_type(c) JoiningType
         is_virama(c) bool
         idna(c) Idna
     }
@@ -95,28 +98,28 @@ functions that read them. The tables of one value for each code point are
 slices of `(first, last, value)` rows, sorted by code point, with inclusive
 ranges. `GENERAL_CATEGORY`, `SCRIPT`, `GRAPHEME_BREAK`, and `BIDI_CLASS`
 start at 0 and end at `0x10FFFF`, and unassigned code points have rows of
-their own, with the category `CN` and the script `SCRIPT_UNKNOWN`. `lookup`
+their own, with the category `Unassigned` and the script `Unknown`. `lookup`
 finds the row of a code point with `partition_point` on the last code point
 of each row, so a lookup costs a binary search and no allocation.
 
 | Table                    | Row                           | Rows  | Read by                                         |
 | ------------------------ | ----------------------------- | ----- | ----------------------------------------------- |
-| `GENERAL_CATEGORY`       | `(u32, u32, u8)`              | 4144  | `general_category`, `property_ranges`, `digit_set_zero` |
-| `SCRIPT`                 | `(u32, u32, u8)`              | 1717  | `script`, `property_ranges`                     |
+| `GENERAL_CATEGORY`       | `(u32, u32, GeneralCategory)` | 4144  | `general_category`, `property_ranges`, `digit_set_zero` |
+| `SCRIPT`                 | `(u32, u32, Script)`          | 1717  | `script`, `property_ranges`                     |
 | `SCRIPT_EXTENSIONS`      | `(u32, u32, u16)`             | 176   | `script_extensions`, `property_ranges`          |
-| `SCRIPT_EXTENSION_LISTS` | `&[u8]`, script ids           | 119   | The `u16` of a `SCRIPT_EXTENSIONS` row indexes it |
-| `GRAPHEME_BREAK`         | `(u32, u32, u8)`              | 2041  | `grapheme_break`                                |
-| `BIDI_CLASS`             | `(u32, u32, u8)`              | 1267  | `bidi_class`, `property_ranges` for `PropKind::Bidi` |
-| `BOOL_PROPERTIES`        | `&[(u32, u32)]`, one property | 57    | `property_ranges` for `PropKind::Bool`          |
+| `SCRIPT_EXTENSION_LISTS` | `&[Script]`                   | 119   | The `u16` of a `SCRIPT_EXTENSIONS` row indexes it |
+| `GRAPHEME_BREAK`         | `(u32, u32, GraphemeBreak)`   | 2041  | `grapheme_break`                                |
+| `BIDI_CLASS`             | `(u32, u32, BidiClass)`       | 1267  | `bidi_class`, `property_ranges`                 |
+| `BINARY_PROPERTIES`      | `&[(u32, u32)]`, one property | 57    | `property_ranges`, a `BinaryProperty` indexes it |
 | `CASE_FOLD_MAP`          | `(u32, u16)`                  | 2994  | `case_set`, `case_map_range`                    |
 | `CASE_FOLD_SETS`         | `&[u32]`, one set of cases    | 1482  | `case_set`, `case_set_by_id`                    |
-| `PROPERTY_NAMES`         | `(&str, PropKind, u16)`       | 518   | `lookup_property_name`                          |
+| `PROPERTY_NAMES`         | `(&str, Property)`            | 518   | `lookup_property_name`                          |
 | `DECOMPOSITION`          | `(u32, u16, u8)`              | 2081  | `decompose`, `nfc`                              |
 | `DECOMPOSITION_PARTS`    | `u32`, one code point         | 3450  | The `u16` and the `u8` of a `DECOMPOSITION` row give the start and the length of its parts |
 | `COMPOSITION`            | `(u32, u32, u32)`             | 961   | `compose`, `nfc`                                |
 | `NFC_CLASS_INDEX`        | `u8`, one block of 256 code points | 763 | `nfc`, `is_nfc`, and `is_virama`, the `u8` indexes `NFC_CLASS_BLOCKS` |
 | `NFC_CLASS_BLOCKS`       | `[u8; 256]`, one byte for each code point | 84 | `nfc`, `is_nfc`, `is_virama`          |
-| `JOINING_TYPE`           | `(u32, u32, u8)`              | 529   | `joining_type`                                  |
+| `JOINING_TYPE`           | `(u32, u32, JoiningType)`     | 529   | `joining_type`                                  |
 | `IDNA_INDEX`             | `u8`, one block of 256 code points | 3586 | `idna`, the `u8` indexes `IDNA_BLOCKS`        |
 | `IDNA_BLOCKS`            | `[u16; 256]`, one value for each code point | 156 | `idna`                                 |
 | `IDNA_MAPPING_START`     | `u16`, the start of one mapping | 3947 | `idna`, the `u16` indexes `IDNA_MAPPING`       |
@@ -131,18 +134,16 @@ their lookups go through [hash slots](#the-slots-of-the-two-tables).
 
 `SCRIPT_EXTENSIONS` lists only the code points that have an extension list,
 and `script_extensions` returns an empty list for the others. List 0 of
-`SCRIPT_EXTENSION_LISTS` is the empty list. `SCRIPT_COUNT`, 175, is the
-number of script ids, and `SCRIPT_COMMON`, `SCRIPT_INHERITED`, `SCRIPT_HAN`,
-`SCRIPT_HANGUL`, `SCRIPT_HIRAGANA`, `SCRIPT_KATAKANA`, `SCRIPT_BOPOMOFO`,
-and `SCRIPT_UNKNOWN` name the ids that a check for mixed scripts treats
-apart.
+`SCRIPT_EXTENSION_LISTS` is the empty list.
 
-A general category is a number from 0 to 29. `CC`, `CF`, `CN`, `LL`, `LT`,
-`LU`, `MN`, `ND`, `PC`, `ZL`, and `ZP` name some of them, and `gentype` maps
-each to its one-letter group: 0 to 4 to `C`, 5 to 9 to `L`, 10 to 12 to `M`,
-13 to 15 to `N`, 16 to 22 to `P`, 23 to 26 to `S`, and the rest to `Z`, with
-`GT_C`, `GT_L`, `GT_M`, `GT_N`, `GT_P`, `GT_S`, and `GT_Z` as the group
-numbers.
+The values of a property are the variants of an enum, named after the long
+names of Unicode. `src/values.rs` holds `GeneralCategory`, `CategoryGroup`,
+`GraphemeBreak`, `BidiClass`, and `JoiningType`, and the generator writes
+`Script` and `BinaryProperty`. `COUNT` of those two is the number of their
+variants, for a table with one entry for each. `GeneralCategory::group`
+returns the group of a category, which has the first of its two letters.
+Unicode keeps the list of the general categories fixed, so `GeneralCategory`
+and `CategoryGroup` are exhaustive, and the other enums are not.
 
 `digit_set_zero` returns the zero of the ten digits that a decimal digit
 belongs to, and `None` for any other code point. It counts in steps of 10
@@ -154,29 +155,28 @@ digits.
 `PROPERTY_NAMES` is sorted by name, and `lookup_property_name` finds a name
 with a binary search on its bytes. Every name is lowercase and has no
 spaces, hyphens, or underscores, so a caller strips them first. A name gives
-a `PropKind` and a value, and `property_ranges` turns the two into sorted
-code point ranges.
+a `Property`, and `property_ranges` turns it into sorted code point ranges.
 
-| `PropKind`   | Names in `PROPERTY_NAMES`               | Ranges                                                      |
-| ------------ | --------------------------------------- | ----------------------------------------------------------- |
-| `Sc`         | 344 script names and codes              | The `SCRIPT` rows of the script                              |
-| `Scx`        | None, the caller picks it               | The `SCRIPT` rows of the script and the `SCRIPT_EXTENSIONS` rows whose list holds it |
-| `Pc`         | 30 two-letter categories                | The `GENERAL_CATEGORY` rows of the category                  |
-| `Gc`         | 7 one-letter groups                     | The rows whose `gentype` is the group                        |
-| `Lamp`       | `l&` and `lc`                           | `Ll`, `Lu`, and `Lt`                                         |
-| `Bidi`       | 23 names that start with `bidi`         | The `BIDI_CLASS` rows of the class                           |
-| `Bool`       | 106 names of 57 binary properties       | Entry `value` of `BOOL_PROPERTIES`                           |
-| `Any`        | `any`                                   | 0 to `0x10FFFF`                                              |
-| `Alnum`, `Space`, `PxSpace`, `Word`, `Ucnc` | `xan`, `xsp`, `xps`, `xwd`, `xuc` | Built from the categories and fixed ranges     |
-| `PxGraph`, `PxPrint`, `PxPunct`, `PxXdigit` | None, the caller picks them for POSIX classes | Built from the categories and fixed ranges |
+| `Property`                                  | Names in `PROPERTY_NAMES`             | Ranges                                      |
+| ------------------------------------------- | ------------------------------------- | ------------------------------------------- |
+| `Script`                                    | 344 script names and codes            | The `SCRIPT` rows of the script             |
+| `ScriptExtensions`                          | None, the caller picks it             | The `SCRIPT` rows of the script and the `SCRIPT_EXTENSIONS` rows whose list holds it |
+| `GeneralCategory`                           | 30 two-letter categories              | The `GENERAL_CATEGORY` rows of the category |
+| `CategoryGroup`                             | 7 one-letter groups                   | The rows whose category is in the group     |
+| `CasedLetter`                               | `l&` and `lc`                         | `Ll`, `Lu`, and `Lt`                        |
+| `BidiClass`                                 | 23 names that start with `bidi`       | The `BIDI_CLASS` rows of the class          |
+| `Binary`                                    | 106 names of 57 binary properties     | The entry of the property in `BINARY_PROPERTIES` |
+| `Any`                                       | `any`                                 | 0 to `0x10FFFF`                             |
+| `Alphanumeric`, `Space`, `Word`, `UniversalCharacterName` | `xan`, `xsp` and `xps`, `xwd`, `xuc` | Built from the categories and fixed ranges |
+| `PosixGraph`, `PosixPrint`, `PosixPunct`, `PosixXdigit` | None, the caller picks them for POSIX classes | Built from the categories and fixed ranges |
 
 `property_ranges` filters a whole table for each call and merges adjacent
 rows with `push_range`, so it allocates a new `Vec`. A caller that needs the
 same ranges often keeps them.
 
-`Bidi_Mirrored` holds the code points that have a mirrored glyph in
-`BidiMirroring.txt`, as PCRE2 defines it, and not every code point with the
-Unicode property.
+The names `bidimirrored` and `bidim` stand for `BidiMirroringGlyph`, the code
+points that have a mirrored glyph in `BidiMirroring.txt`, as PCRE2 defines
+them, and not for every code point with the Unicode property Bidi_Mirrored.
 
 ## Case folding
 
@@ -203,8 +203,9 @@ under a `CaseMode`.
 ## CharSet
 
 `charset::CharSet` is a sorted list of disjoint inclusive ranges.
-`CharSet::from_ranges` sorts its input and merges ranges that overlap or
-touch, so equal sets have equal lists, and the type derives `Eq` and `Hash`.
+`CharSet::from_ranges` drops a range whose start is above its end, sorts the
+others, and merges ranges that overlap or touch, so equal sets have equal
+lists, and the type derives `Eq` and `Hash`.
 `negate`, `subtract`, and `xor` take the highest code point as an argument,
 such as `0x10FFFF` for Unicode text and `0xFF` for bytes. `intersect` walks
 both lists at once, `subtract` intersects with the negation, and `xor` is
@@ -212,49 +213,47 @@ the union of the two differences.
 
 ## Grapheme breaks
 
-`GRAPHEME_BREAK` gives each code point one of the `GB_*` values, its
-Grapheme_Cluster_Break. `GB_EXT_PICT`, 14, stands for Extended_Pictographic,
-which is a property of its own in Unicode, and a code point with both has
-the value of its Grapheme_Cluster_Break.
+`GRAPHEME_BREAK` gives each code point its Grapheme_Cluster_Break as a
+`GraphemeBreak`. `ExtendedPictographic` stands for Extended_Pictographic,
+which is a property of its own in Unicode, and a code point with both has the
+value of its Grapheme_Cluster_Break.
 
-`GB_TABLE` has one entry for each left value, and bit `r` of an entry is set
-when no break falls between that left value and the right value `r`. `lib.rs`
-builds it when the crate is compiled: `joined_after` asks `joins` about each
-right value, and `joins` holds the rules of UAX #29 for one pair.
+`grapheme_joins` tells whether no break falls between a left and a right
+value. It reads `JOINED_AFTER`, which has one entry for each left value, with
+a bit for each right value that joins it. `lib.rs` builds that table when the
+crate is compiled: it asks `joins` about each pair of `GRAPHEME_BREAKS`, the
+list of all values, and `joins` holds the rules of UAX #29 for one pair.
 
 | Rule             | Pairs that `joins` joins                                                      |
 | ---------------- | ----------------------------------------------------------------------------- |
-| GB3              | `GB_CR` and `GB_LF`                                                           |
-| GB4, GB5         | None, a break falls on both sides of `GB_CR`, `GB_LF`, and `GB_CONTROL`       |
-| GB6              | `GB_L` and `GB_L`, `GB_V`, `GB_LV`, or `GB_LVT`                               |
-| GB7              | `GB_LV` or `GB_V` and `GB_V` or `GB_T`                                        |
-| GB8              | `GB_LVT` or `GB_T` and `GB_T`                                                 |
-| GB9              | Any value and `GB_EXTEND` or `GB_ZWJ`                                         |
-| GB9a             | Any value and `GB_SPACING_MARK`                                               |
-| GB9b             | `GB_PREPEND` and any value                                                    |
-| GB11             | `GB_ZWJ` and `GB_EXT_PICT`                                                    |
-| GB12, GB13       | `GB_RI` and `GB_RI`                                                           |
+| GB3              | `Cr` and `Lf`                                                                 |
+| GB4, GB5         | None, a break falls on both sides of `Cr`, `Lf`, and `Control`                |
+| GB6              | `L` and `L`, `V`, `Lv`, or `Lvt`                                              |
+| GB7              | `Lv` or `V` and `V` or `T`                                                    |
+| GB8              | `Lvt` or `T` and `T`                                                          |
+| GB9              | Any value and `Extend` or `Zwj`                                               |
+| GB9a             | Any value and `SpacingMark`                                                   |
+| GB9b             | `Prepend` and any value                                                       |
+| GB11             | `Zwj` and `ExtendedPictographic`                                              |
+| GB12, GB13       | `RegionalIndicator` and `RegionalIndicator`                                   |
 | GB999            | No other pair                                                                 |
 
 The arms of `joins` stand in the order of the rules that decide first, so
 GB4 and GB5 win over GB9, GB9a, and GB9b.
 
 Two pairs also depend on the text before the left value, and the caller
-checks it. `GB_ZWJ` joins `GB_EXT_PICT` only when a `GB_EXT_PICT` stands
-before the joiner, with any number of `GB_EXTEND` between them. `GB_RI` joins
-`GB_RI` only when the run of `GB_RI` that ends at the left one has an odd
-length. Rule GB9c, which joins the consonants of an Indic conjunct, needs the
-Indic_Conjunct_Break values, which the crate does not hold, so the table
-leaves it out.
+checks it. `Zwj` joins `ExtendedPictographic` only when an
+`ExtendedPictographic` stands before the joiner, with any number of `Extend`
+between them. `RegionalIndicator` joins `RegionalIndicator` only when the run
+of them that ends at the left one has an odd length. Rule GB9c, which joins
+the consonants of an Indic conjunct, needs the Indic_Conjunct_Break values,
+which the crate does not hold, so `grapheme_joins` leaves it out.
 
 `tests/grapheme_break_test.rs` reads the 766 lines of
 `tests/GraphemeBreakTest.txt`. It adds the two checks of a caller to
-`GB_TABLE` and compares every boundary with the file, and it lists the
-boundaries of GB9c, rule 9.3 in the file, apart: the file joins them and the
-table does not.
-
-`GB_CR`, `GB_LF`, and `GB_CONTROL` name the values 0 to 2, which a grapheme
-cluster parser compares with the other `GB_*` values.
+`grapheme_joins` and compares every boundary with the file, and it lists the
+boundaries of GB9c, rule 9.3 in the file, apart: the file joins them and
+`grapheme_joins` does not.
 
 ## Canonical decomposition and composition
 
@@ -414,12 +413,11 @@ every value of `IDNA_BLOCKS` and every index of `IDNA_INDEX` stays inside
 its table.
 
 `bidi_class` returns the Bidi_Class of a code point from `BIDI_CLASS` as
-one of the 23 `BIDI_*` values, from `BIDI_AL`, 0, to `BIDI_WS`, 22.
-`bidi_class_constants_are_the_values_of_the_property_names` checks each
-constant against the value that `lookup_property_name` returns for the
-name of its class. `joining_type` returns the Joining_Type from
-`JOINING_TYPE` as `JT_C`, `JT_D`, `JT_L`, `JT_R`, or `JT_T`, and `JT_U`
-for a code point without a row.
+one of the 23 values of `BidiClass`.
+`property_names_of_bidi_classes_lead_to_the_class` checks each value against
+the short name of its class. `joining_type` returns the Joining_Type from
+`JOINING_TYPE` as a `JoiningType`, and `NonJoining` for a code point without
+a row.
 
 `is_virama` tells whether the canonical combining class of a code point is
 9, Virama. It reads the byte of `nfc_class`, which is the combining class
@@ -459,26 +457,28 @@ that `PROPERTIES` does not list is left out.
 
 | Table                                     | Data files                                            | Rule                                          |
 | ----------------------------------------- | ----------------------------------------------------- | --------------------------------------------- |
-| `GENERAL_CATEGORY`                        | `UnicodeData.txt`, `PropertyValueAliases.txt`         | The ids are the two-letter names in alphabetical order, and a code point without a line is `Cn` |
-| `SCRIPT`                                  | `Scripts.txt`                                         | Id 0 is `Unknown`, and the others follow in the order in which the file first names them |
-| `SCRIPT_EXTENSIONS`, `SCRIPT_EXTENSION_LISTS` | `ScriptExtensions.txt`, `PropertyValueAliases.txt` | Each list is sorted by id and stored once, in the order of the first code point that has it |
+| `GENERAL_CATEGORY`                        | `UnicodeData.txt`, `PropertyValueAliases.txt`         | A code point without a line is `Cn`           |
+| `Script`, `SCRIPT`                        | `Scripts.txt`, `DerivedAge.txt`                       | `Unknown` comes first, and the others follow by the version of Unicode that assigned the oldest code point of the script, and by name within a version |
+| `SCRIPT_EXTENSIONS`, `SCRIPT_EXTENSION_LISTS` | `ScriptExtensions.txt`, `PropertyValueAliases.txt` | Each list follows the order of `Script` and is stored once, in the order of the first code point that has it |
 | `GRAPHEME_BREAK`                          | `GraphemeBreakProperty.txt`, `emoji-data.txt`         | Extended_Pictographic first, and the values of the first file over it |
-| `BIDI_CLASS`                              | `DerivedBidiClass.txt`, `PropertyValueAliases.txt`    | The ids are the short names in alphabetical order, and the `@missing` lines give the defaults |
-| `BOOL_PROPERTIES`                         | `DerivedCoreProperties.txt`, `PropList.txt`, `emoji-data.txt`, `BidiMirroring.txt` | The ids are the places in `PROPERTIES`, and a property without code points is an error |
+| `BIDI_CLASS`                              | `DerivedBidiClass.txt`, `PropertyValueAliases.txt`    | The `@missing` lines give the defaults        |
+| `BinaryProperty`, `BINARY_PROPERTIES`     | `DerivedCoreProperties.txt`, `PropList.txt`, `emoji-data.txt`, `BidiMirroring.txt` | The order is that of `PROPERTIES`, and a property without code points is an error |
 | `CASE_FOLD_MAP`, `CASE_FOLD_SETS`         | `CaseFolding.txt`                                     | The lines with the status `C` or `S`, and the sets in the order of the code point they fold to |
 | `PROPERTY_NAMES`                          | `PropertyValueAliases.txt`, `PropertyAliases.txt`     | The categories and their groups, the short names of the bidi classes after `bidi`, every alias of a script in `SCRIPT` and of a property in `PROPERTIES`, and `OTHER_NAMES` |
 | `DECOMPOSITION`, `DECOMPOSITION_PARTS`    | `UnicodeData.txt`                                     | The mappings without a tag in angle brackets, applied until none is left |
 | `COMPOSITION`                             | `UnicodeData.txt`, `DerivedNormalizationProps.txt`    | The mappings to two code points outside `Full_Composition_Exclusion` |
 | `NFC_CLASS_INDEX`, `NFC_CLASS_BLOCKS`     | The same two files                                    | The bytes of [Normalization Form C](#normalization-form-c) |
-| `JOINING_TYPE`                            | `DerivedJoiningType.txt`                              | Only the code points that the file lists      |
+| `JOINING_TYPE`                            | `DerivedJoiningType.txt`, `PropertyValueAliases.txt`  | Only the code points that the file lists      |
 | `IDNA_INDEX`, `IDNA_BLOCKS`, `IDNA_MAPPING_START`, `IDNA_MAPPING` | `IdnaMappingTable.txt` of UTS #46 | Equal mappings are stored once, numbered in the order in which the file first gives them |
 
-The ids of categories, scripts, bidi classes, and binary properties are part
-of the API, because `property_ranges` and the constants take them. The
-constants for the scripts are written into `src/tables.rs`. Those for the
-categories, the bidi classes, the joining types, and the grapheme breaks
-stand in `lib.rs`, and so do the bounds of `gentype`, so an id that a new
-Unicode version moves needs an edit there.
+`variant` turns a long name such as `Old_Italic` into the name of a variant,
+`OldItalic`. The rows name the variants, so a name that `src/values.rs` lacks
+is an error of the compiler and not a wrong value.
+
+The order of the variants is part of the API, because a caller may convert one
+to a number, as an index for example. The order of `Script` puts the scripts
+of a new Unicode version after the older ones, and a new property goes to the
+end of `PROPERTIES`.
 
 ## Benchmark and fuzzing
 
@@ -511,8 +511,9 @@ update to a new version takes these steps in one change:
 2. Replace `tests/GraphemeBreakTest.txt` with `ucd/auxiliary/GraphemeBreakTest.txt`
    of the new version, and the number of its lines in
    `tests/grapheme_break_test.rs`.
-3. Compare the constants of `lib.rs` with the new tables, and read the
-   changes of UAX #29 for the rules in `joins`.
+3. Add the values that Unicode adds to `src/values.rs`, check that `Script`
+   only grows at its end, and read the changes of UAX #29 for the rules in
+   `joins`.
 4. Change the version and the numbers in `README.md`, in this file, and in
    the documentation of the crate.
 
